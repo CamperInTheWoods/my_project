@@ -4855,9 +4855,15 @@ function onNameInput(v) {
 // ══════════════════════════════════════════
 async function proxyFetch(url) {
   // corsproxy.io는 익명 무료 사용이 중단(키 필수로 전환)되어 항상 403 — 목록에서 제거함.
-  // api.allorigins.win / api.codetabs.com도 최근 응답이 느리거나(8~15초) 자주 실패해서
-  // cors.eu.org를 1순위로 두고, 나머지는 백업으로만 남김.
+  // 26.12.09: cors.eu.org(429 사용량 초과), allorigins(타임아웃/520), codetabs(521)가 동시에 죽어서
+  // r.jina.ai를 1순위로 추가. X-Return-Format: html 이면 원본 HTML을 그대로 돌려줘서 parseMapleNote 그대로 사용 가능.
+  // 나머지는 다시 살아날 수 있어 백업으로 남김.
   const proxies = [
+    async u => {
+      const r = await fetch(`https://r.jina.ai/${u}`, {headers: {'X-Return-Format': 'html'}, signal: AbortSignal.timeout(20000)});
+      if (!r.ok) throw new Error(r.status);
+      return r.text();
+    },
     async u => {
       const r = await fetch(`https://cors.eu.org/${u}`, {signal: AbortSignal.timeout(10000)});
       if (!r.ok) throw new Error(r.status);
@@ -9131,7 +9137,7 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 </div>
 
-<div id="ver-label" style="position:fixed;bottom:10px;right:12px;font-size:.6rem;color:rgba(140,148,158,.55);cursor:default;user-select:none;letter-spacing:.03em;z-index:9500;">똘레로_2.009.5</div>
+<div id="ver-label" style="position:fixed;bottom:10px;right:12px;font-size:.6rem;color:rgba(140,148,158,.55);cursor:default;user-select:none;letter-spacing:.03em;z-index:9500;">똘레로_2.009.6</div>
 
 <!-- 확률 계산기 모달 -->
 <!-- 운 계산기 모달 -->
@@ -9887,6 +9893,12 @@ function _renderTlModalRows(mob, tab) {
 // 패치노트
 // ══════════════════════════════════════════
 const PATCH_NOTES = [
+  {
+    ver: '2.009.6', date: '26.12.09',
+    fix: [
+      '[중요] 검색으로 몹을 불러올 때 메이플노트 드롭 정보를 또 못 불러오던 문제 수정 — 쓰던 CORS 프록시(cors.eu.org 사용량 초과, allorigins·codetabs 서버 장애)가 한꺼번에 막혀 있었음. 새 프록시(r.jina.ai)를 1순위로 추가, 기존 프록시는 백업으로 유지',
+    ],
+  },
   {
     ver: '2.009.5', date: '26.10.21',
     fix: [
