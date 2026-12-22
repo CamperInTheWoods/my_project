@@ -3336,6 +3336,7 @@ document.addEventListener('visibilitychange', () => {
 
 // ── 📌 PiP 오버레이 (항상 위 작은 창, 활성 탭 스톱워치) ──
 let _pipWin = null, _pipTimer = null, _ovFitTicks = 0;
+let _ovFitKeepW = false; // true면 창 높이만 맞추고 사용자가 조절한 폭은 유지
 // 펼쳐놓은 타임라인 클러스터 키 집합. 타임라인은 매 틱 innerHTML로 다시 그려지므로
 // 펼침 상태를 DOM에 둘 수 없어 여기에 따로 보관한다. 키는 `몹id:가장이른획득시각`.
 let _ovExpanded = new Set();
@@ -3440,7 +3441,25 @@ function _ovStyleText() {
     .ov-ctx-item.danger{color:#e0584e;}
     .ov-ctx-item.danger:hover{background:rgba(220,80,80,.12);}
     .ov-ctx-sep{height:1px;background:${t.name}33;margin:3px 0;}
+    /* 아이템 트레이 — 칸이 많아 배경까지 칠하면 산만하므로 확률색은 테두리에만 쓴다 (색은 인라인 border-color) */
+    #ov-wrap>#ov-tray{grid-column:1/-1;}
+    .ov-tray{width:100%;box-sizing:border-box;padding:3px;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;}
+    .ov-tray-mob{display:flex;align-items:flex-start;gap:6px;}
+    .ov-tray-mob+.ov-tray-mob{margin-top:5px;padding-top:6px;border-top:1px solid ${t.name}44;}
+    .ov-tray-mobicon{width:30px;height:30px;object-fit:contain;image-rendering:pixelated;flex-shrink:0;}
+    .ov-tray-cells{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0;}
+    .ov-tray-cell{position:relative;width:30px;height:30px;box-sizing:border-box;border:1.5px solid;border-radius:5px;background:${t.name}1c;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+    .ov-tray-cell img{width:22px;height:22px;object-fit:contain;image-rendering:pixelated;}
+    .ov-tray-cell:hover{background:${t.name}4d;}
+    .ov-tray-cell.base{box-shadow:0 0 0 2px #e8b923;}
+    .ov-tray-cell.base::before{content:'⚑';position:absolute;top:-4px;left:-3px;font-size:.6rem;line-height:1;color:#e8b923;text-shadow:0 0 2px #000,0 0 2px #000;z-index:1;pointer-events:none;}
+    .ov-tray-cnt{position:absolute;right:-2px;bottom:-2px;min-width:12px;padding:0 2px;box-sizing:border-box;border-radius:6px;background:rgba(30,26,18,.88);color:#fff;font-size:.5rem;line-height:12px;font-weight:700;text-align:center;pointer-events:none;}
+    .ov-tray-cnt:empty{display:none;}
+    #ov-tip{position:fixed;z-index:8000;display:none;background:#1e1a12;color:#f0e6c8;font-size:.66rem;font-weight:700;padding:3px 7px;border-radius:5px;white-space:nowrap;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.4);}
     /* 스몰 모드 */
+    body.small .ov-tray-cells{gap:3px;}
+    body.small .ov-tray-cell,body.small .ov-tray-mobicon{width:25px;height:25px;}
+    body.small .ov-tray-cell img{width:18px;height:18px;}
     body.small{gap:5px;padding-top:6px;}
     body.small #ov-mobs{min-height:46px;}
     body.small #ov-mobs img{width:46px;height:46px;}
@@ -3513,6 +3532,104 @@ function _ovBaseW() {
   return small ? 160 : 240;
 }
 function _ovWinSize() {
+  const sz = _ovWinSizeBase();
+  if (getSetting('ov_show_tray')) sz.h += _ovTrayEstH(sz.w);
+  return sz;
+}
+// 오버레이에 표시할 몹 목록 (동기화 중이면 동기화된 몹 전부)
+function _ovMobs(tab) {
+  const mobs = tab?.synced ? tabs.filter(t => t.synced && t.mob).map(t => t.mob) : [];
+  return mobs.length || !tab?.mob ? mobs : [tab.mob];
+}
+// 트레이에 띄울 드롭 목록 — 본문 아이템 목록과 같은 순서, 숨긴 아이템은 항상 제외
+function _ovTrayDrops(mob, store) {
+  const excl = new Set(store[`excl_${mob.id}`] || []);
+  const hideCard = !getSetting('show_card');
+  const seen = new Set();
+  return (mob.drops || []).filter(dr => {
+    if (seen.has(dr.id) || excl.has(dr.id) || (hideCard && dr.id === MONSTER_CARD_ID)) return false;
+    seen.add(dr.id);
+    return true;
+  });
+}
+// 창을 열기 전에 쓸 트레이 예상 높이 (실제 높이는 열린 뒤 _ovFitSize가 보정)
+function _ovTrayEstH(winW) {
+  const small = getSetting('ov_small');
+  const cell = small ? 25 : 30, gap = small ? 3 : 4;
+  const mobs = _ovMobs(activeTab()), store = loadS();
+  const cellsW = winW - 26 - (mobs.length > 1 ? cell + 6 : 0);
+  const perRow = Math.max(1, Math.floor((cellsW + gap) / (cell + gap)));
+  return mobs.reduce((h, m, i) => {
+    const rows = Math.max(1, Math.ceil(_ovTrayDrops(m, store).length / perRow));
+    return h + rows * (cell + gap) - gap + (i ? 12 : 0);
+  }, 11);
+}
+function _ovRenderTray(d, mobs) {
+  const el = d.getElementById('ov-tray');
+  if (!el) return;
+  const on = getSetting('ov_show_tray') && mobs.length > 0;
+  el.style.display = on ? '' : 'none';
+  if (!on) {
+    if (el.dataset.k) { el.dataset.k = ''; el.innerHTML = ''; _ovHideTip(d); }
+    return;
+  }
+  const store = loadS();
+  const groups = mobs.map(m => ({ m, drops: _ovTrayDrops(m, store) }));
+  // 목록이 바뀔 때만 다시 그리고, 평소엔 개수/기준 표시만 갱신 (매 틱 다시 그리면 클릭이 씹힘)
+  const key = groups.map(g => `${g.m.id}:${g.drops.map(dr => `${dr.id}/${dr.rate}`).join(',')}`).join('|');
+  const rebuilt = el.dataset.k !== key;
+  if (rebuilt) {
+    el.dataset.k = key;
+    _ovHideTip(d);
+    el.innerHTML = groups.map(({ m, drops }) => `<div class="ov-tray-mob">
+      ${mobs.length > 1 ? `<img class="ov-tray-mobicon" src="${m.img || mobImg(m.id)}" data-name="${escHtml(m.name)}">` : ''}
+      <div class="ov-tray-cells">${drops.map(dr => {
+        const isCard = dr.id === MONSTER_CARD_ID;
+        return `<div class="ov-tray-cell" style="border-color:${tlRarity(dr.rate).color}" data-mob-id="${m.id}" data-drop-id="${dr.id}" data-name="${escHtml(isCard ? '몬스터카드' : (dr.name || ''))}"><img src="${isCard ? MONSTER_CARD_IMG : itemImg(dr.id)}"><span class="ov-tray-cnt"></span></div>`;
+      }).join('')}</div>
+    </div>`).join('');
+    el.querySelectorAll('.ov-tray-cell').forEach(c => {
+      const img = c.querySelector('img');
+      img.onerror = () => onItemImgError(img, Number(c.dataset.dropId));
+    });
+    _ovFitKeepW = true;
+    _ovFitTicks = 6;
+  }
+  const baseIds = new Map(mobs.map(m => [m.id, huntBaseDrop(m)?.id]));
+  el.querySelectorAll('.ov-tray-cell').forEach(c => {
+    const mobId = Number(c.dataset.mobId), dropId = Number(c.dataset.dropId);
+    c.classList.toggle('base', baseIds.get(mobId) === dropId);
+    const cnt = store[`mob_${mobId}`]?.[dropId]?.count || 0;
+    const prev = Number(c.dataset.cnt || 0);
+    if (cnt === prev) return;
+    c.dataset.cnt = cnt;
+    c.querySelector('.ov-tray-cnt').textContent = cnt || '';
+    if (!rebuilt && cnt > prev) {
+      c.animate([{ transform: 'scale(1.25)', filter: 'brightness(1.7)' }, { transform: 'none', filter: 'none' }], { duration: 260, easing: 'ease-out' });
+    }
+  });
+  // 창이 트레이보다 작으면 잘리는 대신 트레이 안에서 스크롤
+  const room = Math.floor(_pipWin.innerHeight - (el.getBoundingClientRect().top) - 4);
+  const maxH = `${Math.max(36, room)}px`;
+  if (el.style.maxHeight !== maxH) el.style.maxHeight = maxH;
+}
+function _ovHideTip(d) {
+  const tip = d.getElementById('ov-tip');
+  if (tip) tip.style.display = 'none';
+}
+// 이름 툴팁 — 창 밖으로 잘리지 않게 위치를 창 안쪽으로 맞춘다
+function _ovShowTip(d, cell) {
+  const tip = d.getElementById('ov-tip');
+  if (!tip) return;
+  tip.textContent = cell.dataset.name;
+  tip.style.display = 'block';
+  const win = d.defaultView, r = cell.getBoundingClientRect();
+  const x = r.left + r.width / 2 - tip.offsetWidth / 2;
+  const y = r.top - tip.offsetHeight - 5;
+  tip.style.left = Math.max(2, Math.min(x, win.innerWidth - tip.offsetWidth - 2)) + 'px';
+  tip.style.top = (y >= 2 ? y : r.bottom + 5) + 'px';
+}
+function _ovWinSizeBase() {
   const w = _ovBaseW();
   // 타임라인 전용 레이아웃: 몹 이미지/아이템 카드는 항상 숨겨지고, 동기화된 몹도 막대 하나로 합쳐 표시되므로 고정 높이
   if (getSetting('ov_tl_layout')) {
@@ -3630,8 +3747,12 @@ async function openOverlay() {
       <div class="ov-item" id="ov-item" style="display:none"></div>
       <div class="ov-mcard" id="ov-mcard" style="display:none"></div>
     </div>
-    <div class="ov-timeline" id="ov-timeline" style="display:none"></div>`;
+    <div class="ov-timeline" id="ov-timeline" style="display:none"></div>
+    <div class="ov-tray" id="ov-tray" style="display:none"></div>`;
   pip.document.body.appendChild(wrap);
+  const tipEl = pip.document.createElement('div');
+  tipEl.id = 'ov-tip';
+  pip.document.body.appendChild(tipEl);
   pip.document.body.classList.toggle('small', !!getSetting('ov_small'));
   pip.document.addEventListener('mousedown', e => { if (e.button === 2) e.preventDefault(); });
   pip.document.getElementById('ov-toggle').addEventListener('click', (e) => { swToggle(e); _overlayTick(); });
@@ -3662,6 +3783,23 @@ async function openOverlay() {
     const mobId = Number(card.dataset.mobId);
     _ovShowCtxMenu(e, MONSTER_CARD_ID, mobId);
   });
+  const ovTrayEl = pip.document.getElementById('ov-tray');
+  ovTrayEl.addEventListener('click', (e) => {
+    const cell = e.target.closest('.ov-tray-cell'); if (!cell) return;
+    incrementItem(Number(cell.dataset.dropId), _ovFakeEvt(Number(cell.dataset.mobId))); _overlayTick();
+  });
+  ovTrayEl.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const cell = e.target.closest('.ov-tray-cell'); if (!cell) return;
+    _ovHideTip(pip.document);
+    _ovShowCtxMenu(e, Number(cell.dataset.dropId), Number(cell.dataset.mobId));
+  });
+  ovTrayEl.addEventListener('pointerover', (e) => {
+    const cell = e.target.closest('[data-name]');
+    if (cell) _ovShowTip(pip.document, cell); else _ovHideTip(pip.document);
+  });
+  ovTrayEl.addEventListener('pointerleave', () => _ovHideTip(pip.document));
+  ovTrayEl.addEventListener('scroll', () => _ovHideTip(pip.document));
   // 타임라인은 매 틱 innerHTML로 다시 그려지므로 개별 콜아웃에 직접 붙일 수 없다.
   // 컨테이너도 상황에 따라 교체될 수 있어 문서 전체에 위임한다.
   // click이 아니라 pointerdown을 쓴다 — PiP 창에서는 click이 핸들러까지 오지 않는 경우가 있다
@@ -3680,6 +3818,7 @@ async function openOverlay() {
   _pipTimer = pip.setInterval(_overlayTick, 80); // PiP 창 기준 타이머 → 백그라운드 throttle 안 됨
   _overlayTick();
   // 오픈 직후 ~1.5초 동안 매 틱 콘텐츠 높이에 맞춰 보정 → 브라우저가 크기를 언제 확정하든 그 사이에 잡힘.
+  _ovFitKeepW = false;
   _ovFitTicks = 18;
 }
 // 실제 콘텐츠(wrap) 높이를 측정해 창 크기를 맞춤
@@ -3690,8 +3829,11 @@ function _ovFitSize() {
     if (!wrap) return;
     const small = getSetting('ov_small');
     const padTop = small ? 6 : 10;
-    const wantH = Math.ceil(padTop + wrap.getBoundingClientRect().height + (small ? 4 : 6));
-    const wantW = _ovBaseW();
+    // 트레이가 스크롤 중이면 가려진 만큼 더해서 전부 보이는 높이를 구한다
+    const tray = pip.document.getElementById('ov-tray');
+    const trayHidden = tray ? tray.scrollHeight - tray.clientHeight : 0;
+    const wantH = Math.ceil(padTop + wrap.getBoundingClientRect().height + trayHidden + (small ? 4 : 6));
+    const wantW = _ovFitKeepW ? pip.innerWidth : _ovBaseW();
     const dh = pip.innerHeight - wantH;
     const dw = pip.innerWidth - wantW;
     if (Math.abs(dh) > 2 || Math.abs(dw) > 2) pip.resizeBy(-dw, -dh);
@@ -3889,8 +4031,27 @@ function _overlayTick() {
       tlEl.innerHTML = buildOverlayTimelineHtml(mobs, tab, trackWidthPx);
     }
   }
+  _ovRenderTray(d, mobs);
   // 오픈/토글 직후 잠깐 동안만 창 크기를 콘텐츠에 맞춰 보정
   if (_ovFitTicks > 0) { _ovFitTicks--; _ovFitSize(); }
+}
+// 오름차순 x좌표들을 최소 간격(gap)을 지키면서 원래 위치에 최대한 가깝게 재배치한다.
+// 자리가 모자라면 lo~hi 안에 들어가도록 간격을 줄인다.
+function _ovSpreadPx(xs, gap, lo, hi) {
+  if (!xs.length) return [];
+  const g = xs.length > 1 ? Math.min(gap, (hi - lo) / (xs.length - 1)) : 0;
+  // 간격만큼 미리 빼두면 "순서만 지키는" 문제가 되므로, 순서가 뒤집힌 이웃끼리 평균으로 합치면 된다
+  const groups = [];
+  xs.forEach((x, i) => {
+    let cur = { sum: x - i * g, n: 1 };
+    while (groups.length && groups[groups.length - 1].sum / groups[groups.length - 1].n > cur.sum / cur.n) {
+      const prev = groups.pop();
+      cur = { sum: prev.sum + cur.sum, n: prev.n + cur.n };
+    }
+    groups.push(cur);
+  });
+  const maxY = hi - (xs.length - 1) * g;
+  return groups.flatMap(c => Array(c.n).fill(Math.min(Math.max(c.sum / c.n, lo), maxY))).map((y, i) => y + i * g);
 }
 // 실시간 타임라인 HTML — 웹 PiP와 설치형 오버레이가 같은 결과를 쓰도록 분리
 function buildOverlayTimelineHtml(mobs, tab, trackWidthPx) {
@@ -3954,6 +4115,15 @@ function buildOverlayTimelineHtml(mobs, tab, trackWidthPx) {
         <div class="ov-tl-arrow" style="${arrowStyle}"></div>
       </div>`;
     };
+    if (getSetting('ov_tl_expand')) {
+      // 항상 펼치기 — 묶지 않고 전부 옆으로 나란히 표시. 사냥 초반처럼 '지금' 왼쪽 자리가
+      // 모자랄 때만 오른쪽 빈 공간까지 사용한다
+      const gapPx = getSetting('ov_small') ? 25 : 32;
+      const lo = trackWidthPx * 0.01;
+      const hi = Math.min(trackWidthPx * 0.98, Math.max(pctToPx(nowPct - 1), lo + (picks.length - 1) * gapPx));
+      const xs = _ovSpreadPx(picks.map(p => pctToPx(p.pct)), gapPx, lo, hi);
+      return picks.map((p, i) => calloutHtml(p, (xs[i] / trackWidthPx * 100).toFixed(2), '', '')).join('');
+    }
     return clusters.map(({ pct, items }) => {
       // 시각은 변하지 않으므로 가장 이른 획득 시각을 클러스터의 안정적인 키로 쓴다
       const ckey = `${m.id}:${items[0].t}`;
@@ -9143,7 +9313,7 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 </div>
 
-<div id="ver-label" style="position:fixed;bottom:10px;right:12px;font-size:.6rem;color:rgba(140,148,158,.55);cursor:default;user-select:none;letter-spacing:.03em;z-index:9500;">똘레로_2.009.7</div>
+<div id="ver-label" style="position:fixed;bottom:10px;right:12px;font-size:.6rem;color:rgba(140,148,158,.55);cursor:default;user-select:none;letter-spacing:.03em;z-index:9500;">똘레로_2.010.0</div>
 
 <!-- 확률 계산기 모달 -->
 <!-- 운 계산기 모달 -->
@@ -9698,6 +9868,8 @@ const SETTINGS = [
   { key: 'ov_show_chtime', label: '채널 경과 시간 표시', def: true,  group: 'overlay' },
   { key: 'ov_show_last_item_time', label: '마지막 아이템(기준템 제외) 이후 경과 시간 표시', def: false, group: 'overlay' },
   { key: 'ov_tl_layout',     label: '타임라인 전용 레이아웃 (가로로 길게, 몹 이미지/아이템 카드 숨김, 최근 1시간 타임라인 표시)', def: false, group: 'overlay' },
+  { key: 'ov_tl_expand',     label: '타임라인에서 겹친 아이템을 클릭 없이 항상 옆으로 펼치기 (타임라인 전용 레이아웃)', def: false, group: 'overlay' },
+  { key: 'ov_show_tray',     label: '아이템 트레이 표시 (작은 아이콘 클릭으로 바로 +1, 우클릭 메뉴)', def: false, group: 'overlay' },
   { key: 'ov_small',       label: '스몰 모드 (더 작게)', def: false, group: 'overlay' },
   { key: 'ov_use_desktop', label: '설치형 오버레이가 켜져 있으면 웹 PiP 대신 사용', def: false, group: 'overlay' },
   { key: 'mbook_show_time_badge', label: '몹 칸에 소요시간 뱃지 표시', def: true, group: 'mbook' },
@@ -9737,6 +9909,7 @@ function onSettingChange(key, val) {
     if (_pipWin && !_pipWin.closed) {
       _pipWin.document.body.classList.toggle('small', !!getSetting('ov_small'));
       _overlayTick();
+      _ovFitKeepW = false;
       _ovFitTicks = 6;
     }
   } else if (key === 'show_card') {
@@ -9899,6 +10072,13 @@ function _renderTlModalRows(mob, tab) {
 // 패치노트
 // ══════════════════════════════════════════
 const PATCH_NOTES = [
+  {
+    ver: '2.010.0', date: '26.12.22',
+    feat: [
+      '오버레이에 아이템 트레이 추가 — 작은 아이콘을 클릭하면 바로 +1, 우클릭하면 메뉴 (설정 → 오버레이 → 아이템 트레이 표시)',
+      '오버레이 타임라인에서 겹친 아이템을 클릭 없이 항상 옆으로 펼치는 설정 추가 (타임라인 전용 레이아웃)',
+    ],
+  },
   {
     ver: '2.009.7', date: '26.12.09',
     fix: [
