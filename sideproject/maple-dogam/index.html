@@ -3315,7 +3315,6 @@ function _ovStyleText() {
     .ov-tl-tick{position:absolute;width:1px;background:${t.name}40;}
     .ov-tl-tick-label{position:absolute;transform:translateX(-50%);font-size:10px;line-height:12px;color:${t.name};white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums;}
     .ov-tl-ch{position:absolute;width:2px;transform:translateX(-50%);background:${t.fg};box-shadow:0 0 0 1px ${t.bg};border-radius:1px;z-index:2;}
-    .ov-tl-stem{position:absolute;width:2px;transform:translateX(-50%);border-radius:1px;background:${t.name};opacity:.45;}
     /* 아이템 — 본문 타임라인과 같은 모양: 확률색은 테두리에만 */
     .ov-tl-callout{position:absolute;transform:translateX(-50%);z-index:4;}
     .ov-tl-callout.pile{cursor:pointer;}
@@ -4049,15 +4048,15 @@ function _ovSpreadPx(xs, gap, lo, hi) {
   const maxY = hi - (xs.length - 1) * g;
   return groups.flatMap(c => Array(c.n).fill(Math.min(Math.max(c.sum / c.n, lo), maxY))).map((y, i) => y + i * g);
 }
-// 타임라인 세로 배치(px). 아이템 두 층 높이를 항상 확보해 둔다 — 창 크기를 나중에 마음대로 바꿀 수 없기 때문
+// 타임라인 세로 배치(px). 게임 화면을 덜 가리도록 아이템은 한 층만 쓴다
 function _ovTlGeo(mobCount, split) {
   const small = getSetting('ov_small'), two = mobCount > 1;
-  const box = small ? 22 : two ? 27 : 30, lane = box + 2, bar = small ? 5 : 7, label = small ? 11 : 13;
-  const side = box + lane + (small ? 12 : 14);           // 막대와의 틈 + 더미가 기울어 튀어나오는 만큼
+  const box = small ? 22 : two ? 27 : 30, bar = small ? 5 : 7, label = small ? 11 : 13;
+  const side = box + (small ? 12 : 14);           // 막대와의 틈 + 더미가 기울어 튀어나오는 만큼
   const barTop = side + (split ? label : 0);
   const barsH = split ? bar * 2 + 1 : bar;
   const labelTop = barTop + barsH + (two ? side : 4);
-  return { box, lane, bar, label, side, barTop, barsH, labelTop, gap: small ? 5 : 6, h: labelTop + label };
+  return { box, bar, label, side, barTop, barsH, labelTop, gap: small ? 5 : 6, h: labelTop + label };
 }
 // 더미를 누르면 안에 있던 아이템이 튀어나옴. 타임라인은 매 틱 다시 그려지므로 창에 따로 붙인다
 function _ovPop(d, pile) {
@@ -4153,17 +4152,16 @@ function buildOverlayTimelineHtml(mobs, tab, trackWidthPx) {
     }).sort((a, b) => a.t - b.t);
     const visible = t => mobNow - t <= TL_WINDOW_MS;
     // g = 같은 자리에 묶인 아이템들 (한 개면 그냥 아이콘)
-    const calloutHtml = (g, leftPct, lane) => {
+    const calloutHtml = (g, leftPct) => {
       const label = p => {
         const pm = Math.floor(p.t / 60000);
         return `${p.id === MONSTER_CARD_ID ? '몬스터카드' : (p.name || '')} · ${pm >= 60 ? `${Math.floor(pm / 60)}시간 ` : ''}${pm % 60}분`;
       };
-      const pile = g.length > 1, off = G.gap + (lane ? G.lane : 0);
-      const top = dir === 'up' ? G.barTop - off - G.box : G.barTop + G.barsH + off;
+      const pile = g.length > 1;
+      const top = dir === 'up' ? G.barTop - G.gap - G.box : G.barTop + G.barsH + G.gap;
       const boxes = pile ? _tlFaces(g) : g;
       const nm = pile ? `${g.length}개 · 누르면 펼쳐짐` : label(g[0]);
-      const stem = lane ? `<i class="ov-tl-stem" style="left:${leftPct}%;top:${dir === 'up' ? G.barTop - off : G.barTop + G.barsH}px;height:${off}px"></i>` : '';
-      return `${stem}<div class="ov-tl-callout ${dir}${pile ? ' pile' : ''}" data-ckey="${m.id}:${g[0].t}"${pile ? ` data-mob="${m.id}" data-list="${_tlPackList(g)}"` : ''} data-name="${escHtml(nm)}" style="left:${leftPct}%;top:${top}px;width:${G.box}px;height:${G.box}px">${
+      return `<div class="ov-tl-callout ${dir}${pile ? ' pile' : ''}" data-ckey="${m.id}:${g[0].t}"${pile ? ` data-mob="${m.id}" data-list="${_tlPackList(g)}"` : ''} data-name="${escHtml(nm)}" style="left:${leftPct}%;top:${top}px;width:${G.box}px;height:${G.box}px">${
         boxes.map((p, i) => `<div class="ov-tl-callout-box${boxes.length - i > 1 ? ` b${boxes.length - i}` : ''}" style="--rc:${tlRarity(p.rate).color}"><img src="${itemImg(p.id)}" onerror="this.style.visibility='hidden'"></div>`).join('')
       }${pile ? `<div class="ov-tl-cluster-badge">${g.length}</div>` : ''}</div>`;
     };
@@ -4175,12 +4173,12 @@ function buildOverlayTimelineHtml(mobs, tab, trackWidthPx) {
       const lo = trackWidthPx * 0.01;
       const hi = Math.min(trackWidthPx * 0.98, Math.max(pctToPx(nowPct - 1), lo + (shown.length - 1) * gapPx));
       const xs = _ovSpreadPx(shown.map(p => pctToPx(pctOf(p.t, mobNow))), gapPx, lo, hi);
-      return shown.map((p, i) => calloutHtml([p], (xs[i] / trackWidthPx * 100).toFixed(2), 0)).join('');
+      return shown.map((p, i) => calloutHtml([p], (xs[i] / trackWidthPx * 100).toFixed(2))).join('');
     }
     // 전체 기록을 절대 시간 기준으로 묶은 뒤 보이는 것만 그린다 — 오래된 아이템이 빠져나가도 묶음이 바뀌지 않게
     const pxPerMs = pctToPx(TL_NOW_PCT) / TL_WINDOW_MS;
-    return _tlGroup(picks, p => p.t * pxPerMs, G.box + 4).filter(g => visible(g[0].t))
-      .map(g => calloutHtml(g, Math.min(Math.max(pctOf(g[0].t, mobNow), 1), nowPct).toFixed(2), g.lane)).join('');
+    return _tlGroup(picks, p => p.t * pxPerMs, G.box + 4, 1).filter(g => visible(g[0].t))
+      .map(g => calloutHtml(g, Math.min(Math.max(pctOf(g[0].t, mobNow), 1), nowPct).toFixed(2))).join('');
   }).join('');
 
   const lanesHtml = lanes.map(({ now, chs, y }, i) => {
@@ -4730,18 +4728,18 @@ function _tlIcon(d, attrs = '') {
 }
 // 한 몬스터의 막대 + 아이템 + 채널변경 표시. 가까우면 하나는 막대 옆, 하나는 선으로 이어 위층에. 그래도 겹치면 두 층을 모두 한 더미로 뭉치고 가장 드문 것을 맨 위에 둔다
 const TL_SLOT = 40;
-// 시간순 아이템을 두 층으로 배치하고, 그래도 겹치면 한 더미로 묶는다 (본문·오버레이 공용). x: 아이템 → px
-function _tlGroup(items, x, slot) {
+// 시간순 아이템을 층(본문 2층, 오버레이 1층)에 배치하고, 그래도 겹치면 한 더미로 묶는다. x: 아이템 → px
+function _tlGroup(items, x, slot, lanes = 2) {
   const groups = [];
   const last = []; // last[층] = 그 층의 마지막 묶음
   const near = (d, g) => g && x(d) - x(g[0]) < slot;
   items.forEach(d => {
     if (last[0]?.merged && near(d, last[0])) { last[0].push(d); return; }
-    const lane = [0, 1].find(l => !near(d, last[l]));
+    const lane = [0, 1].slice(0, lanes).find(l => !near(d, last[l]));
     if (lane === undefined) {
-      last[0].push(...last[1], d);
+      last[0].push(...(last[1] || []), d);
       last[0].merged = true;
-      groups.splice(groups.lastIndexOf(last[1]), 1);
+      if (last[1]) groups.splice(groups.lastIndexOf(last[1]), 1);
       last[1] = null;
       return;
     }
