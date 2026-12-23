@@ -69,7 +69,7 @@
       --acc-s: #eaf1ff;
       --off: #d3d7dd;
       --off-fg: #555c67;
-      --sil: brightness(0) opacity(.62);
+      --sil: brightness(.55) saturate(.45) opacity(.85);
       --book-ink-strong: var(--dark);
       --book-ink: var(--gray);
       --book-ink-muted: var(--gray);
@@ -125,9 +125,9 @@
       --header-title-shadow: 0 1px 3px rgba(0,0,0,.6);
       --on-acc: #0c1220;
       --acc-s: #1d2a47;
-      --off: #0a0b0d;
-      --off-fg: #7d8591;
-      --sil: brightness(.35) saturate(.3);
+      --off: #14171b;
+      --off-fg: #8f97a3;
+      --sil: brightness(1.35) saturate(.35) opacity(.75);
     }
 
     [data-theme="summer"] { color-scheme: light;
@@ -2068,9 +2068,10 @@
     @media (hover:hover) { .item-card:hover .qty :is(.decr,.incr) { display:block; } }
     .item-card .qty button:focus-visible { outline:2px solid var(--gold); outline-offset:1px; }
     .item-card .type-badge, .item-card.nf .type-badge { top:8px; left:10px; padding:0; background:none; color:var(--gray); font-size:11px; font-weight:500; }
-    /* 안 먹은 아이템: 회색 칸 + 검은 실루엣 (올리면 원래 그림) */
+    /* 안 먹은 아이템: 회색 칸 + 어둡고 색 빠진 그림 (올리면 원래 그림) */
     .item-card.nf, .item-card.nf:hover { background:var(--off); }
     .item-card.nf { border-color:var(--off); }
+    [data-theme="dark"] .item-card.nf:not(:hover,.tl-base,.tl-base-hidden) { border-color:#2b2f36; }
     .item-card.nf .icon-wrap img { filter:var(--sil); }
     .item-card.nf:hover .icon-wrap img { filter:none; }
     .item-card.nf :is(.cname,.crate,.ctime,.type-badge,.rb) { color:var(--off-fg); }
@@ -3247,7 +3248,6 @@ let _pipWin = null, _pipTimer = null, _ovFitTicks = 0;
 let _ovFitW = null; // 맞출 창 폭 — null이면 기본 폭, 숫자면 그 폭 (사용자가 조절한 폭 유지용)
 // 펼쳐놓은 타임라인 클러스터 키 집합. 타임라인은 매 틱 innerHTML로 다시 그려지므로
 // 펼침 상태를 DOM에 둘 수 없어 여기에 따로 보관한다. 키는 `몹id:가장이른획득시각`.
-let _ovExpanded = new Set();
 // 오버레이 테마 팔레트 (앱 테마 자동 추종)
 const OV_THEME = {
   light:  { bg:'#ffffff', fg:'#2b2f36', name:'#8b9098', ch:'#1a6fa8', warn:'#b8421c' },
@@ -3272,12 +3272,13 @@ function _ovStyleText() {
     /* 타임라인 전용 레이아웃 — 몹 이미지/아이템 카드 숨기고, 왼쪽엔 시간·버튼, 오른쪽엔 길게 뻗은 타임라인 */
     body.tl-layout #ov-wrap{
       display:grid; gap:4px 14px; align-items:center; justify-items:start;
-      grid-template-columns:auto 1fr;
+      grid-template-columns:auto 1fr; grid-template-rows:repeat(4,auto) 1fr;
       grid-template-areas:"name timeline" "time timeline" "chtime timeline" "lastitem timeline" "btns timeline";
     }
     body.tl-layout #ov-mobs, body.tl-layout #ov-cards-row{display:none;}
     body.tl-layout .ov-name{max-width:110px;}
     body.tl-layout #ov-timeline{width:100%;}
+    body.tl-layout .ov-btns{align-self:start;}
     #ov-mobs{display:flex;gap:6px;justify-content:center;align-items:flex-end;min-height:65px;margin-top:0;}
     #ov-mobs .ov-mob{display:inline-flex;align-items:flex-end;}
     #ov-mobs img{width:65px;height:65px;object-fit:contain;image-rendering:pixelated;}
@@ -3304,36 +3305,45 @@ function _ovStyleText() {
        시간이 지날수록 마커가 계속 왼쪽으로 흘러가며 1시간이 지나면 화면 밖으로 사라짐.
        본문 타임라인(.tl-callout 등)과 같은 시각 문법(콜아웃/클러스터/채널마커/시간색)을 축소 재현 */
     .ov-timeline{display:flex;flex-direction:column;gap:2px;width:100%;margin-top:1px;}
-    .ov-tl-row{position:relative;height:60px;display:flex;align-items:center;gap:6px;}
-    .ov-tl-icons{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;flex-shrink:0;height:100%;}
-    .ov-tl-icon{width:58px;height:58px;object-fit:contain;image-rendering:pixelated;flex-shrink:0;}
-    .ov-tl-icons:has(.ov-tl-icon:nth-child(2)) .ov-tl-icon{width:27px;height:27px;}
-    .ov-tl-track-wrap{position:relative;flex:1;height:100%;}
-    .ov-tl-track{position:absolute;left:0;right:0;top:50%;height:7px;transform:translateY(-50%);border-radius:4px;background:${t.name}22;overflow:hidden;}
+    .ov-tl-row{position:relative;display:flex;gap:8px;}
+    .ov-tl-icons{position:relative;flex-shrink:0;}
+    .ov-tl-icon{position:absolute;left:0;width:100%;object-fit:contain;image-rendering:pixelated;}
+    .ov-tl-track-wrap{position:relative;flex:1;min-width:0;}
+    .ov-tl-track{position:absolute;left:0;right:0;border-radius:4px;background:${t.name}30;overflow:hidden;}
     .ov-tl-fill{position:absolute;left:0;top:0;height:100%;border-radius:4px;}
-    .ov-tl-now{position:absolute;top:25%;bottom:25%;width:2px;border-radius:1px;background:${t.ch};z-index:3;}
-    .ov-tl-tick{position:absolute;top:50%;width:1px;height:11px;transform:translate(-50%,-50%);background:rgba(255,255,255,.55);z-index:1;}
-    .ov-tl-tick-label{position:absolute;top:calc(50% + 10px);transform:translateX(-50%);font-size:.48rem;color:${t.name};white-space:nowrap;pointer-events:none;z-index:1;}
-    .ov-tl-ch{position:absolute;top:50%;width:2px;height:11px;transform:translate(-50%,-50%);background:rgba(255,255,255,.95);box-shadow:0 0 0 1px rgba(0,0,0,.25);border-radius:1px;z-index:2;}
-    .ov-tl-callout{position:absolute;transform:translateX(-50%);z-index:4;cursor:pointer;}
-    .ov-tl-callout.up{bottom:calc(50% + 6px + var(--lane,0px));}
-    .ov-tl-callout.down{top:calc(50% + 6px + var(--lane,0px));}
-    .ov-tl-callout-inner{position:relative;}
-    .ov-tl-callout-box{background:var(--rc);position:relative;width:30px;height:30px;border:1.5px solid rgba(0,0,0,.4);border-radius:5px;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;}
-    .ov-tl-callout-box img{width:24px;height:24px;object-fit:contain;image-rendering:pixelated;display:block;border-radius:4px;
-      filter:drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff);}
+    .ov-tl-now{position:absolute;width:2px;transform:translateX(-50%);border-radius:1px;background:${t.ch};z-index:3;}
+    .ov-tl-tick{position:absolute;width:1px;background:${t.name}40;}
+    .ov-tl-tick-label{position:absolute;transform:translateX(-50%);font-size:10px;line-height:12px;color:${t.name};white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums;}
+    .ov-tl-ch{position:absolute;width:2px;transform:translateX(-50%);background:${t.fg};box-shadow:0 0 0 1px ${t.bg};border-radius:1px;z-index:2;}
+    .ov-tl-stem{position:absolute;width:2px;transform:translateX(-50%);border-radius:1px;background:${t.name};opacity:.45;}
+    /* 아이템 — 본문 타임라인과 같은 모양: 확률색은 테두리에만 */
+    .ov-tl-callout{position:absolute;transform:translateX(-50%);z-index:4;}
+    .ov-tl-callout.pile{cursor:pointer;}
+    .ov-tl-callout-box{position:absolute;inset:0;box-sizing:border-box;border:2px solid var(--rc);border-radius:7px;background:${t.bg};display:flex;align-items:center;justify-content:center;}
+    .ov-tl-callout-box img{width:80%;height:80%;object-fit:contain;image-rendering:pixelated;display:block;}
+    .ov-tl-callout-box.b2{transform:translate(3px,-3px) rotate(5deg);} .ov-tl-callout-box.b3{transform:translate(-3px,-4px) rotate(-6deg);}
+    .down .ov-tl-callout-box.b2{transform:translate(3px,3px) rotate(-5deg);} .down .ov-tl-callout-box.b3{transform:translate(-3px,4px) rotate(6deg);}
+    .ov-tl-callout.open .ov-tl-callout-box{opacity:.35;}
     /* 아이템에 마우스 올리면 이름 표시 (본문 다시 안 그려도 CSS만으로 항상 동작) */
-    .ov-tl-callout-box:hover::after{
+    .ov-tl-callout:hover{z-index:6;}
+    .ov-tl-callout:not(.open):hover::after{
       content:attr(data-name); position:absolute; top:100%; left:50%; transform:translateX(-50%);
-      margin-top:5px; background:#1e1a12; color:#f0e6c8; font-size:.6rem; font-weight:700;
+      margin-top:4px; background:#1e1a12; color:#f0e6c8; font-size:.6rem; font-weight:700;
       padding:3px 7px; border-radius:5px; white-space:nowrap; pointer-events:none; z-index:20;
       box-shadow:0 2px 6px rgba(0,0,0,.4);
     }
-    .ov-tl-arrow{width:0;height:0;margin:0 auto;}
-    .ov-tl-callout.up .ov-tl-arrow{border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid #aaa;}
-    .ov-tl-callout.down .ov-tl-arrow{border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:5px solid #aaa;}
-    .ov-tl-callout.down{display:flex;flex-direction:column-reverse;align-items:center;}
-    .ov-tl-cluster-badge{position:absolute;top:-5px;right:-7px;background:#555;color:#fff;font-size:.46rem;min-width:13px;height:13px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-weight:700;padding:0 1px;z-index:5;}
+    .ov-tl-callout.down:hover::after{top:auto;bottom:100%;margin:0 0 4px;}
+    .ov-tl-cluster-badge{position:absolute;top:-7px;right:-7px;min-width:15px;box-sizing:border-box;padding:0 3px;border-radius:8px;background:${t.fg};color:${t.bg};font-size:9px;font-weight:700;line-height:15px;text-align:center;z-index:5;}
+    .down .ov-tl-cluster-badge{top:auto;bottom:-7px;}
+    /* 더미를 누르면 튀어나오는 목록 */
+    #ov-pop{position:fixed;z-index:8000;box-sizing:border-box;display:grid;gap:6px 2px;padding:8px 6px;overflow-y:auto;scrollbar-width:thin;border:1px solid ${t.name}66;border-radius:10px;background:${t.bg};box-shadow:0 6px 20px rgba(0,0,0,.35);animation:ovPopBg .18s ease-out;}
+    #ov-pop>div{position:relative;display:flex;flex-direction:column;align-items:center;min-width:0;font-size:10px;line-height:1.3;color:${t.name};animation:ovPop .42s cubic-bezier(.3,1.7,.55,1) both;}
+    #ov-pop .ov-tl-callout-box{position:relative;inset:auto;width:28px;height:28px;}
+    #ov-pop span{max-width:100%;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${t.fg};}
+    #ov-pop b{position:absolute;top:-4px;left:calc(50% + 6px);padding:0 3px;border-radius:7px;background:${t.fg};color:${t.bg};font-size:9px;line-height:14px;}
+    @keyframes ovPop{from{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.3);}}
+    @keyframes ovPopBg{from{opacity:0;}}
+    @media (prefers-reduced-motion:reduce){#ov-pop,#ov-pop>div{animation:none;}}
     .ov-ctx-bulk{padding:8px 12px;display:flex;flex-direction:column;align-items:center;gap:6px;}
     .ov-bulk-cnt{font-family:'Courier New',monospace;font-size:1.3rem;font-weight:700;color:${t.fg};}
     .ov-bulk-row{display:flex;gap:6px;}
@@ -3346,11 +3356,6 @@ function _ovStyleText() {
     .ov-ctx-item.danger{color:#e0584e;}
     .ov-ctx-item.danger:hover{background:rgba(220,80,80,.12);}
     .ov-ctx-sep{height:1px;background:${t.name}33;margin:3px 0;}
-    /* 몹마다 시간이 달라 막대가 나뉜 상태 — 누적 시간이 아이템에 가려지지 않게 막대 안에 쓴다 */
-    .ov-tl-row.split{height:100px;}
-    body.small .ov-tl-row.split{height:86px;}
-    .ov-tl-row.split .ov-tl-track{height:11px;}
-    .ov-tl-row.split .ov-tl-tick-label{z-index:3;transform:translateY(-50%);margin-left:3px;font-size:9px;line-height:1;font-weight:700;color:#fff;text-shadow:0 0 2px #000,0 0 2px #000;}
     /* 아이템 트레이 — 칸이 많아 배경까지 칠하면 산만하므로 확률색은 테두리에만 쓴다 (색은 인라인 --rc) */
     #ov-wrap>#ov-tray{grid-column:1/-1;}
     .ov-tray{width:100%;box-sizing:border-box;padding:3px;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;}
@@ -3406,13 +3411,8 @@ function _ovStyleText() {
     body.small .ov-mcard-card img{width:26px;height:26px;}
     body.small .ov-mcard-cnt{font-size:.95rem;}
     body.small .ov-timeline{gap:1px;}
-    body.small .ov-tl-row{height:46px;gap:4px;}
-    body.small .ov-tl-icon{width:44px;height:44px;}
-    body.small .ov-tl-icons:has(.ov-tl-icon:nth-child(2)) .ov-tl-icon{width:21px;height:21px;}
-    body.small .ov-tl-track{height:5px;}
-    body.small .ov-tl-callout-box{width:22px;height:22px;}
-    body.small .ov-tl-callout-box img{width:18px;height:18px;}
-    body.small .ov-tl-tick-label{font-size:.42rem;top:calc(50% + 8px);}
+    body.small .ov-tl-tick-label{font-size:9px;line-height:10px;}
+    body.small .ov-tl-callout-box{border-width:1.5px;border-radius:5px;}
   `;
 }
 // 테마 변경 시 열려있는 오버레이 색 갱신
@@ -3577,9 +3577,10 @@ function _ovShowTip(d, cell) {
 }
 function _ovWinSizeBase() {
   const w = _ovBaseW();
-  // 타임라인 전용 레이아웃: 몹 이미지/아이템 카드는 항상 숨겨지고, 동기화된 몹도 막대 하나로 합쳐 표시되므로 고정 높이
+  // 타임라인 전용 레이아웃: 몹 이미지/아이템 카드는 항상 숨겨지고, 높이는 몹 수에 따라 정해짐
   if (getSetting('ov_tl_layout')) {
-    return { w, h: getSetting('ov_small') ? 100 : 134 };
+    const g = _ovTlGeo(_ovMobs(activeTab()).length, false);
+    return { w, h: Math.max(getSetting('ov_small') ? 100 : 134, g.h + 16) };
   }
   // item·mcard는 같은 행에 나란히 뜨므로 둘 중 하나라도 켜져 있으면 한 줄 높이만 더함
   const cardsRow = getSetting('ov_show_item') || getSetting('ov_show_mcard');
@@ -3671,7 +3672,6 @@ async function openOverlay() {
     pip = await documentPictureInPicture.requestWindow({ width: _ovSz.w, height: _ovSz.h });
   } catch (e) { console.warn('오버레이 열기 실패:', e); return; }
   _pipWin = pip;
-  _ovExpanded.clear();   // 새로 열 때는 접힌 상태에서 시작
   const style = pip.document.createElement('style');
   style.id = 'ov-style';
   style.textContent = _ovStyleText();
@@ -3758,11 +3758,8 @@ async function openOverlay() {
   // click이 아니라 pointerdown을 쓴다 — PiP 창에서는 click이 핸들러까지 오지 않는 경우가 있다
   pip.document.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    const co = e.target.closest?.('.ov-tl-callout');
-    if (!co) return;
-    const key = co.dataset.ckey; if (!key) return;
-    if (_ovExpanded.has(key)) _ovExpanded.delete(key); else _ovExpanded.add(key);
-    _overlayTick();
+    if (e.target.closest?.('#ov-pop')) return;
+    _ovPop(pip.document, e.target.closest?.('.ov-tl-callout.pile'));
   });
   pip.addEventListener('pagehide', () => {
     if (_pipTimer) { try { pip.clearInterval(_pipTimer); } catch {} _pipTimer = null; }
@@ -4028,6 +4025,7 @@ function _overlayTick() {
       tlEl.innerHTML = buildOverlayTimelineHtml(mobs, tab, trackWidthPx);
     }
   }
+  _ovSyncPop(d);
   _ovRenderTools(d);
   _ovRenderTray(d, mobs);
   // 오픈/토글 직후 잠깐 동안만 창 크기를 콘텐츠에 맞춰 보정
@@ -4051,6 +4049,54 @@ function _ovSpreadPx(xs, gap, lo, hi) {
   const maxY = hi - (xs.length - 1) * g;
   return groups.flatMap(c => Array(c.n).fill(Math.min(Math.max(c.sum / c.n, lo), maxY))).map((y, i) => y + i * g);
 }
+// 타임라인 세로 배치(px). 아이템 두 층 높이를 항상 확보해 둔다 — 창 크기를 나중에 마음대로 바꿀 수 없기 때문
+function _ovTlGeo(mobCount, split) {
+  const small = getSetting('ov_small'), two = mobCount > 1;
+  const box = small ? 22 : two ? 27 : 30, lane = box + 2, bar = small ? 5 : 7, label = small ? 11 : 13;
+  const side = box + lane + (small ? 12 : 14);           // 막대와의 틈 + 더미가 기울어 튀어나오는 만큼
+  const barTop = side + (split ? label : 0);
+  const barsH = split ? bar * 2 + 1 : bar;
+  const labelTop = barTop + barsH + (two ? side : 4);
+  return { box, lane, bar, label, side, barTop, barsH, labelTop, gap: small ? 5 : 6, h: labelTop + label };
+}
+// 더미를 누르면 안에 있던 아이템이 튀어나옴. 타임라인은 매 틱 다시 그려지므로 창에 따로 붙인다
+function _ovPop(d, pile) {
+  const old = d.getElementById('ov-pop'), key = pile?.dataset.ckey;
+  old?.remove();
+  if (!pile || old?.dataset.ckey === key) { _ovSyncPop(d); return; }
+  const mob = tabs.find(t => String(t.mob?.id) === pile.dataset.mob)?.mob;
+  if (!mob) return;
+  const list = _tlPopList(mob, pile.dataset.list);
+  const win = d.defaultView, from = pile.getBoundingClientRect();
+  const cols = Math.max(1, Math.min(list.length, 7, Math.floor((win.innerWidth - 8 - 14) / 58))), w = cols * 58 + 14;
+  const pop = d.createElement('div');
+  pop.id = 'ov-pop';
+  pop.dataset.ckey = key;
+  pop.style.cssText = `width:${w}px;max-height:${win.innerHeight - 8}px;grid-template-columns:repeat(${cols},minmax(0,1fr));left:${Math.max(4, Math.min(from.left + from.width / 2 - w / 2, win.innerWidth - 4 - w))}px`;
+  pop.innerHTML = list.map(({ d: it, ms, n }) => `<div title="${escHtml(it.name)} · ${fmtTimeCard(ms)}"><div class="ov-tl-callout-box" style="--rc:${tlRarity(it.rate).color}"><img src="${itemImg(it.id)}" onerror="this.style.visibility='hidden'"></div>${n > 1 ? `<b>×${n}</b>` : ''}<span>${escHtml(it.name)}</span>${_hm(ms)}</div>`).join('');
+  d.body.appendChild(pop);
+  const h = pop.offsetHeight, up = from.top - h - 8, dn = from.bottom + 8;
+  const y = pile.classList.contains('down') ? (dn + h <= win.innerHeight - 4 ? dn : up) : (up >= 4 ? up : dn);
+  pop.style.top = Math.max(4, Math.min(y, win.innerHeight - 4 - h)) + 'px'; // 창이 작으면 창 안으로 밀어 넣음
+  [...pop.children].map(c => c.getBoundingClientRect()).forEach((r, i) => {
+    const c = pop.children[i];
+    c.style.setProperty('--dx', from.left + from.width / 2 - r.left - r.width / 2 + 'px');
+    c.style.setProperty('--dy', from.top - r.top + 'px');
+    c.style.animationDelay = Math.min(i * 25, 250) + 'ms';
+  });
+  _ovSyncPop(d);
+}
+// 다시 그려진 타임라인에 열림 표시를 하고, 더미가 화면 밖으로 흘러가면 목록도 닫는다
+function _ovSyncPop(d) {
+  const pop = d.getElementById('ov-pop');
+  let pile = null;
+  d.querySelectorAll('.ov-tl-callout.pile').forEach(p => {
+    const on = !!pop && p.dataset.ckey === pop.dataset.ckey;
+    p.classList.toggle('open', on);
+    if (on) pile = p;
+  });
+  if (pop && !pile) pop.remove();
+}
 // 실시간 타임라인 HTML — 웹 PiP와 설치형 오버레이가 같은 결과를 쓰도록 분리
 function buildOverlayTimelineHtml(mobs, tab, trackWidthPx) {
   const iconColPx = mobs.length > 1 ? 27 : 52;
@@ -4062,20 +4108,19 @@ function buildOverlayTimelineHtml(mobs, tab, trackWidthPx) {
   const widthRatio  = Math.max(1, trackWidthPx / baseTrackPx);
   const TL_WINDOW_MS = Math.round(TL_BASE_WINDOW_MS * (1 + (widthRatio - 1) * 0.5));
   const TL_NOW_PCT = 88;        // 지금 시점 위치(오른쪽 끝에서 조금 더 안쪽)
-  const TL_TICK_MS = 1800000;   // 30분마다 눈금
-  const OVERLAP_PX = 24;        // 이 픽셀 이내로 가까우면 같은 클러스터로 묶음 — 시간 범위가
-                                 // 넓어져서(=간격이 벌어져서) 픽셀상 충분히 떨어지면 자동으로 풀림
+  // 30분마다 눈금 — 글자가 겹칠 만큼 좁으면 1시간, 2시간 간격으로
+  const TL_TICK_MS = [1800000, 3600000].find(v => v / TL_WINDOW_MS * TL_NOW_PCT / 100 * trackWidthPx >= 38) || 7200000;
   // 몹마다 스톱워치가 다를 수 있다. '지금'은 같은 위치에 맞추고 시간은 각자 누적 시간으로 계산한다.
   const s = loadS();
   const clocks = new Map(mobs.map(m => [m.id, _ovMobElapsed(m, tab)]));
   const nowMs = Math.max(0, ...clocks.values());
   const split = mobs.length > 1 && nowMs - Math.min(...clocks.values()) >= SW_DIFF_MS;
-  // 시간이 같으면 막대 하나, 다르면 몹마다 하나씩 (가운데에 얇게 겹쳐 쌓는다)
-  const LANE_PX = 12;
-  const lanes = (split ? mobs : mobs.slice(0, 1)).map((m, i, arr) => ({
+  // 시간이 같으면 막대 하나, 다르면 몹마다 하나씩 (가운데에 붙여 쌓는다)
+  const G = _ovTlGeo(mobs.length, split);
+  const lanes = (split ? mobs : mobs.slice(0, 1)).map((m, i) => ({
     now: clocks.get(m.id),
     chs: (split ? [m] : mobs).flatMap(x => s[`sw_ch_${x.id}`] || []),
-    y: (i - (arr.length - 1) / 2) * LANE_PX,
+    y: G.barTop + i * (G.bar + 1),
   }));
   // 본문 타임라인(renderTimeline)과 동일한 제외 기준: 제외 아이템, 몬스터카드는 "타임라인에 표시"
   // 설정, 기준아이템이면서 숨김 처리된 경우 제외 — 여기서 다르게 걸러서 표시가 누락되면 안 됨
@@ -4088,7 +4133,8 @@ function buildOverlayTimelineHtml(mobs, tab, trackWidthPx) {
   const pctToPx = (pct) => pct / 100 * trackWidthPx;
   // 동기화된 몹들은 막대(트랙/채우기/눈금/채널마커)는 하나로 합치되, 아이템 콜아웃은
   // 몹을 구분할 수 있게 1번(위) 몹은 막대 위로, 2번(아래) 몹은 뒤집어서 막대 아래로 표시
-  const iconsHtml = mobs.map(m => `<img class="ov-tl-icon" src="${mobImg(m.id)}" onerror="this.style.visibility='hidden'">`).join('');
+  const iconW = mobs.length > 1 ? (getSetting('ov_small') ? 24 : 32) : (getSetting('ov_small') ? 40 : 52);
+  const iconsHtml = mobs.map((m, i) => `<img class="ov-tl-icon" style="height:${iconW}px;top:${i ? G.barTop + G.barsH + 2 : G.barTop + (mobs.length > 1 ? -2 : G.bar) - iconW}px" src="${m.img || mobImg(m.id)}" onerror="this.style.visibility='hidden'">`).join('');
 
   const calloutsHtml = mobs.map((m, mobIdx) => {
     const dir = mobIdx % 2 === 0 ? 'up' : 'down';
@@ -4102,83 +4148,72 @@ function buildOverlayTimelineHtml(mobs, tab, trackWidthPx) {
       if (dr.id === MONSTER_CARD_ID && cardOffTl) return [];
       const times = Array.isArray(mobData[dr.id]?.times) ? mobData[dr.id].times : [];
       return times
-        .filter(t => t != null && mobNow - t >= 0 && mobNow - t <= TL_WINDOW_MS)
-        .map(t => ({ id: dr.id, name: dr.name, rate: dr.rate, pct: pctOf(t, mobNow), t }));
-    }).sort((a, b) => a.pct - b.pct);
-    const clusters = [];
-    picks.forEach(p => {
-      const hit = clusters.find(c => Math.abs(pctToPx(c.pct) - pctToPx(p.pct)) < OVERLAP_PX);
-      if (hit) hit.items.push(p); else clusters.push({ pct: p.pct, items: [p] });
-    });
-    const clampPct = (v) => Math.min(Math.max(v, 1), nowPct - 1).toFixed(2);
-    const calloutHtml = (p, leftPct, ckey, badgeHtml) => {
-      const rar = tlRarity(p.rate);
-      const pm = Math.floor(p.t / 60000);
-      const nm = `${p.id === MONSTER_CARD_ID ? '몬스터카드' : (p.name || '')} · ${pm >= 60 ? `${Math.floor(pm / 60)}시간 ` : ''}${pm % 60}분`;
-      const arrowStyle = dir === 'up' ? `border-top-color:${rar.color}` : `border-bottom-color:${rar.color}`;
-      return `<div class="ov-tl-callout ${dir}" data-ckey="${escHtml(ckey)}" style="left:${leftPct}%">
-        <div class="ov-tl-callout-inner">
-          <div class="ov-tl-callout-box" style="--rc:${rar.color}" data-name="${escHtml(nm)}" title="${escHtml(nm)}">
-            <img src="${p.id === MONSTER_CARD_ID ? MONSTER_CARD_IMG : itemImg(p.id)}" onerror="this.style.visibility='hidden'">
-          </div>${badgeHtml}
-        </div>
-        <div class="ov-tl-arrow" style="${arrowStyle}"></div>
-      </div>`;
+        .filter(t => t != null && mobNow - t >= 0)
+        .map(t => ({ id: dr.id, name: dr.name, rate: dr.rate, t }));
+    }).sort((a, b) => a.t - b.t);
+    const visible = t => mobNow - t <= TL_WINDOW_MS;
+    // g = 같은 자리에 묶인 아이템들 (한 개면 그냥 아이콘)
+    const calloutHtml = (g, leftPct, lane) => {
+      const label = p => {
+        const pm = Math.floor(p.t / 60000);
+        return `${p.id === MONSTER_CARD_ID ? '몬스터카드' : (p.name || '')} · ${pm >= 60 ? `${Math.floor(pm / 60)}시간 ` : ''}${pm % 60}분`;
+      };
+      const pile = g.length > 1, off = G.gap + (lane ? G.lane : 0);
+      const top = dir === 'up' ? G.barTop - off - G.box : G.barTop + G.barsH + off;
+      const boxes = pile ? _tlFaces(g) : g;
+      const nm = pile ? `${g.length}개 · 누르면 펼쳐짐` : label(g[0]);
+      const stem = lane ? `<i class="ov-tl-stem" style="left:${leftPct}%;top:${dir === 'up' ? G.barTop - off : G.barTop + G.barsH}px;height:${off}px"></i>` : '';
+      return `${stem}<div class="ov-tl-callout ${dir}${pile ? ' pile' : ''}" data-ckey="${m.id}:${g[0].t}"${pile ? ` data-mob="${m.id}" data-list="${_tlPackList(g)}"` : ''} data-name="${escHtml(nm)}" style="left:${leftPct}%;top:${top}px;width:${G.box}px;height:${G.box}px">${
+        boxes.map((p, i) => `<div class="ov-tl-callout-box${boxes.length - i > 1 ? ` b${boxes.length - i}` : ''}" style="--rc:${tlRarity(p.rate).color}"><img src="${itemImg(p.id)}" onerror="this.style.visibility='hidden'"></div>`).join('')
+      }${pile ? `<div class="ov-tl-cluster-badge">${g.length}</div>` : ''}</div>`;
     };
     if (getSetting('ov_tl_expand')) {
       // 항상 펼치기 — 묶지 않고 전부 옆으로 나란히 표시. 사냥 초반처럼 '지금' 왼쪽 자리가
       // 모자랄 때만 오른쪽 빈 공간까지 사용한다
-      const gapPx = getSetting('ov_small') ? 25 : 32;
+      const shown = picks.filter(p => visible(p.t));
+      const gapPx = G.box + 2;
       const lo = trackWidthPx * 0.01;
-      const hi = Math.min(trackWidthPx * 0.98, Math.max(pctToPx(nowPct - 1), lo + (picks.length - 1) * gapPx));
-      const xs = _ovSpreadPx(picks.map(p => pctToPx(p.pct)), gapPx, lo, hi);
-      return picks.map((p, i) => calloutHtml(p, (xs[i] / trackWidthPx * 100).toFixed(2), '', '')).join('');
+      const hi = Math.min(trackWidthPx * 0.98, Math.max(pctToPx(nowPct - 1), lo + (shown.length - 1) * gapPx));
+      const xs = _ovSpreadPx(shown.map(p => pctToPx(pctOf(p.t, mobNow))), gapPx, lo, hi);
+      return shown.map((p, i) => calloutHtml([p], (xs[i] / trackWidthPx * 100).toFixed(2), 0)).join('');
     }
-    return clusters.map(({ pct, items }) => {
-      // 시각은 변하지 않으므로 가장 이른 획득 시각을 클러스터의 안정적인 키로 쓴다
-      const ckey = `${m.id}:${items[0].t}`;
-      if (items.length > 1 && _ovExpanded.has(ckey)) {
-        // 펼친 상태 — 겹쳐 있던 아이템을 실제 폭 기준으로 좌우 균등하게 벌려 전부 표시
-        const stepPct = 32 / trackWidthPx * 100;
-        return items.map((p, i) =>
-          calloutHtml(p, clampPct(pct + (i - (items.length - 1) / 2) * stepPct), ckey, '')
-        ).join('');
-      }
-      const badge = items.length > 1 ? `<div class="ov-tl-cluster-badge">+${items.length - 1}</div>` : '';
-      return calloutHtml(items[0], clampPct(pct), ckey, badge);
-    }).join('');
+    // 전체 기록을 절대 시간 기준으로 묶은 뒤 보이는 것만 그린다 — 오래된 아이템이 빠져나가도 묶음이 바뀌지 않게
+    const pxPerMs = pctToPx(TL_NOW_PCT) / TL_WINDOW_MS;
+    return _tlGroup(picks, p => p.t * pxPerMs, G.box + 4).filter(g => visible(g[0].t))
+      .map(g => calloutHtml(g, Math.min(Math.max(pctOf(g[0].t, mobNow), 1), nowPct).toFixed(2), g.lane)).join('');
   }).join('');
 
-  const lanesHtml = lanes.map(({ now, chs, y }) => {
-    const top = `top:calc(50% + ${y}px)`;
+  const lanesHtml = lanes.map(({ now, chs, y }, i) => {
     // 채널변경 마커 — 같이 누른 채널변경은 두 막대의 같은 위치에 놓여 한 줄로 보인다
     const chHtml = chs
       .filter(ms => now - ms >= 0 && now - ms <= TL_WINDOW_MS)
-      .map(ms => `<div class="ov-tl-ch" style="left:${pctOf(ms, now).toFixed(2)}%;${top}"></div>`).join('');
-    // 30분 주기 눈금 + 시간 라벨(예: 1h30m) — 그 몹의 누적 사냥 시간 기준
+      .map(ms => `<div class="ov-tl-ch" style="left:${pctOf(ms, now).toFixed(2)}%;top:${y - 2}px;height:${G.bar + 4}px"></div>`).join('');
+    // 30분 주기 눈금 + 시간 라벨 — 그 몹의 누적 사냥 시간 기준. 막대가 둘이면 위 몹은 맨 위, 아래 몹은 맨 아래에 쓴다
+    const labelTop = split && !i ? 0 : G.labelTop;
+    const gridTop = split && i ? y : split ? G.label : 0, gridEnd = split && !i ? y : G.labelTop;
     let tickHtml = '';
     // 사냥 시작(0) 이전은 존재하지 않는 시간이므로 눈금을 그리지 않는다
     const firstTick = Math.max(0, Math.ceil((now - TL_WINDOW_MS) / TL_TICK_MS) * TL_TICK_MS);
     for (let tms = firstTick; tms <= now; tms += TL_TICK_MS) {
       const x = pctOf(tms, now).toFixed(2);
-      const lh = Math.floor(tms / 3600000), lm = Math.floor((tms % 3600000) / 60000);
-      tickHtml += `<div class="ov-tl-tick" style="left:${x}%;${top}"></div>` +
-        `<div class="ov-tl-tick-label" style="left:${x}%;${split ? top : ''}">${lh}h${String(lm).padStart(2,'0')}m</div>`;
+      tickHtml += `<div class="ov-tl-tick" style="left:${x}%;top:${gridTop}px;height:${gridEnd - gridTop}px"></div>` +
+        `<div class="ov-tl-tick-label" style="left:${Math.max(x, 3)}%;top:${labelTop}px">${tms ? tms / 3600000 + '시간' : '0'}</div>`;
     }
     // 지나온 시간(왼쪽) 색상 — 본문 타임라인과 동일하게 절대 경과시간 기준 그라데이션
-    const fillGrad = `linear-gradient(90deg,${tlColor(Math.max(0, now - TL_WINDOW_MS))},${tlColor(now)})`;
+    const from = Math.max(0, now - TL_WINDOW_MS);
+    const fillGrad = `linear-gradient(90deg,${Array.from({ length: 7 }, (_, k) => tlColor(from + (now - from) * k / 6)).join()})`;
     // 경과 시간이 표시 범위보다 짧으면 왼쪽의 '아직 없는 시간'까지 색이 칠해지므로,
     // 사냥 시작 지점(0초)부터 채우기 시작한다
     const fillStartPct = Math.max(0, Math.min(nowPct, pctOf(0, now)));
-    return `<div class="ov-tl-track" style="${top}"><div class="ov-tl-fill" style="left:${fillStartPct.toFixed(2)}%;width:${Math.max(0, nowPct - fillStartPct).toFixed(2)}%;background:${fillGrad}"></div></div>${tickHtml}${chHtml}`;
+    return `${tickHtml}<div class="ov-tl-track" style="top:${y}px;height:${G.bar}px"><div class="ov-tl-fill" style="left:${fillStartPct.toFixed(2)}%;width:${Math.max(0, nowPct - fillStartPct).toFixed(2)}%;background:${fillGrad}"></div></div>${chHtml}`;
   }).join('');
 
   const _winLabel = (TL_WINDOW_MS / 3600000).toFixed(TL_WINDOW_MS % 3600000 ? 1 : 0);
-  return `<div class="ov-tl-row${split ? ' split' : ''}" title="${escHtml(mobs.map(m => m.name).join(' / '))} — 최근 ${_winLabel}시간 (창을 넓히면 더 길게)">
-    <div class="ov-tl-icons">${iconsHtml}</div>
-    <div class="ov-tl-track-wrap" style="--lane:${(lanes.length - 1) * LANE_PX / 2}px">
+  return `<div class="ov-tl-row" style="height:${G.h}px" title="${escHtml(mobs.map(m => m.name).join(' / '))} — 최근 ${_winLabel}시간 (창을 넓히면 더 길게)">
+    <div class="ov-tl-icons" style="width:${iconW}px">${iconsHtml}</div>
+    <div class="ov-tl-track-wrap">
       ${lanesHtml}
-      <span class="ov-tl-now" style="left:${nowPct.toFixed(2)}%"></span>
+      <span class="ov-tl-now" style="left:${nowPct.toFixed(2)}%;top:${G.barTop - 5}px;height:${G.barsH + 10}px"></span>
       ${calloutsHtml}
     </div>
   </div>`;
@@ -4695,19 +4730,18 @@ function _tlIcon(d, attrs = '') {
 }
 // 한 몬스터의 막대 + 아이템 + 채널변경 표시. 가까우면 하나는 막대 옆, 하나는 선으로 이어 위층에. 그래도 겹치면 두 층을 모두 한 더미로 뭉치고 가장 드문 것을 맨 위에 둔다
 const TL_SLOT = 40;
-function _tlSide(mob, totalMs, end, W, down, extra = '') {
-  const s = loadS();
-  const pct = ms => (Math.min(ms, end) / end * 100).toFixed(2);
-  const x = d => Math.min(d.firstTime, end) / end * W;
-  let groups = [];
+// 시간순 아이템을 두 층으로 배치하고, 그래도 겹치면 한 더미로 묶는다 (본문·오버레이 공용). x: 아이템 → px
+function _tlGroup(items, x, slot) {
+  const groups = [];
   const last = []; // last[층] = 그 층의 마지막 묶음
-  _tlItems(mob, s).forEach(d => {
-    if (last[0]?.merged && x(d) - x(last[0][0]) < TL_SLOT) { last[0].push(d); return; }
-    const lane = [0, 1].find(l => !last[l] || x(d) - x(last[l][0]) >= TL_SLOT);
+  const near = (d, g) => g && x(d) - x(g[0]) < slot;
+  items.forEach(d => {
+    if (last[0]?.merged && near(d, last[0])) { last[0].push(d); return; }
+    const lane = [0, 1].find(l => !near(d, last[l]));
     if (lane === undefined) {
       last[0].push(...last[1], d);
       last[0].merged = true;
-      groups = groups.filter(g => g !== last[1]);
+      groups.splice(groups.lastIndexOf(last[1]), 1);
       last[1] = null;
       return;
     }
@@ -4716,13 +4750,35 @@ function _tlSide(mob, totalMs, end, W, down, extra = '') {
     last[lane] = g;
     groups.push(g);
   });
+  return groups;
+}
+// 더미 겉에 보일 아이템 최대 3종 — 마지막(맨 위)이 가장 드문 것
+function _tlFaces(g) {
   const rate = d => { const r = parseFloat(d.rate); return isNaN(r) ? 999 : r; };
+  return [...new Map(g.map(d => [d.id, d])).values()].sort((a, b) => rate(b) - rate(a)).slice(-3);
+}
+// 더미 내용을 "아이템:시각,…"으로 담아 두고, 펼칠 때 같은 아이템끼리 합쳐서 꺼낸다
+function _tlPackList(g) {
+  return g.map(d => [d.id, d.t ?? d.firstTime]).sort((a, b) => a[1] - b[1]).map(v => v.join(':')).join();
+}
+function _tlPopList(mob, str) {
+  const seen = new Map();
+  str.split(',').forEach(v => {
+    const [id, ms] = v.split(':');
+    if (seen.has(id)) seen.get(id).n++; else seen.set(id, { d: mob.drops.find(d => String(d.id) === id), ms: Number(ms), n: 1 });
+  });
+  return [...seen.values()];
+}
+function _tlSide(mob, totalMs, end, W, down, extra = '') {
+  const s = loadS();
+  const pct = ms => (Math.min(ms, end) / end * 100).toFixed(2);
+  const x = d => Math.min(d.firstTime, end) / end * W;
+  const groups = _tlGroup(_tlItems(mob, s), x, TL_SLOT);
   const html = groups.map(g => {
     const left = `;left:${pct(g[0].firstTime)}%${g.lane ? ';--up:42px' : ''}`;
     const stem = g.lane ? `<i class="st" style="left:${pct(g[0].firstTime)}%"></i>` : '';
     if (g.length === 1) return stem + _tlIcon(g[0], left).replace('<span', `<span title="${escHtml(g[0].name)} · ${fmtTimeCard(g[0].firstTime)}"`);
-    const uniq = [...new Map(g.map(d => [d.id, d])).values()].sort((a, b) => rate(b) - rate(a));
-    return stem + `<button class="pile" style="${left.slice(1)}" aria-expanded="false" data-list="${[...g].sort((a, b) => a.firstTime - b.firstTime).map(d => d.id + ':' + d.firstTime).join()}" data-mob="${mob.id}" onclick="tlPop(event)" title="${escHtml(uniq.map(d => d.name).reverse().join(', '))}">${uniq.slice(-3).map(d => _tlIcon(d)).join('')}<b>${g.length}</b></button>`;
+    return stem + `<button class="pile" style="${left.slice(1)}" aria-expanded="false" data-list="${_tlPackList(g)}" data-mob="${mob.id}" onclick="tlPop(event)" title="${escHtml([...new Set(g.map(d => d.name))].join(', '))}">${_tlFaces(g).map(d => _tlIcon(d)).join('')}<b>${g.length}</b></button>`;
   }).join('');
   const ch = (s[`sw_ch_${mob.id}`] || []).map(ms => `<i class="ch" style="left:${pct(ms)}%" title="채널변경 ${fmtTimeCard(ms)}"></i>`).join('');
   return `<div class="side${down ? ' down' : ''}${groups.some(g => g.lane) ? ' two' : ''}"><div class="ax"><i style="${_tlFillCss(totalMs, end)}"></i></div>${html}${ch}${extra}</div>`;
@@ -4787,12 +4843,7 @@ function tlPop(e) {
   if (wasOpen) return;
   const mob = tabs.find(t => String(t.mob?.id) === pile.dataset.mob)?.mob;
   if (!mob) return;
-  const seen = new Map();
-  pile.dataset.list.split(',').forEach(v => {
-    const [id, ms] = v.split(':');
-    if (seen.has(id)) seen.get(id).n++; else seen.set(id, { d: mob.drops.find(d => String(d.id) === id), ms: Number(ms), n: 1 });
-  });
-  const list = [...seen.values()], side = pile.parentElement, down = side.classList.contains('down');
+  const list = _tlPopList(mob, pile.dataset.list), side = pile.parentElement, down = side.classList.contains('down');
   const W = side.clientWidth, cols = Math.max(1, Math.min(list.length, 7, Math.floor((W + 18 + 4) / 68)));
   const w = cols * 68 - 4 + 18;
   const pop = document.createElement('div');
