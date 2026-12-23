@@ -1275,20 +1275,20 @@
     .rec-tile { border:1px solid var(--border); border-radius:12px; background:var(--panel); padding:18px 20px; }
     .rec-tile span { display:block; font-size:13px; color:var(--gray); }
     .rec-tile b { display:block; margin-top:4px; font-size:22px; letter-spacing:-.02em; color:var(--dark); font-variant-numeric:tabular-nums; }
-    .rec-msg { display:flex; align-items:center; gap:20px; flex-wrap:wrap; border:1px solid var(--border); border-radius:12px; background:var(--panel); padding:20px; font-size:14px; line-height:1.7; color:var(--gray); }
-    .rec-msg b { color:var(--dark); }
-    .rec-msg .btn { margin-left:auto; }
-    .rec-guide { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:12px; }
-    .rec-card { display:flex; gap:16px; align-items:flex-start; text-align:left; border:1px solid var(--border); border-radius:12px; background:var(--panel); padding:20px; font:inherit; color:inherit; cursor:pointer; }
-    .rec-card:hover { border-color:var(--gold); }
-    .rec-card img { width:56px; height:56px; flex:none; object-fit:contain; border-radius:10px; background:var(--bg-tab); }
-    /* 가로로 긴 사진은 주인공만 잘라 칸을 꽉 채움 (배경 크기·위치 = 잘라낼 부분) */
-    .rec-crop { width:56px; height:56px; flex:none; border-radius:10px; background:no-repeat; }
-    .rec-crop.hunt { background-image:url(hunt-icon.png); background-size:105px auto; background-position:-48px -31px; }
-    .rec-crop.stats { background-image:url(stats-icon.png); background-size:165px auto; background-position:-15px -38px; }
-    .rec-card b { display:block; font-size:15px; color:var(--dark); margin-bottom:4px; }
-    .rec-card p { font-size:13px; line-height:1.6; color:var(--gray); }
-    .rec-hint { margin-top:16px; font-size:12px; color:var(--gray); }
+    .rec-box { min-width:0; border:1px solid var(--border); border-radius:12px; background:var(--panel); padding:18px 20px; }
+    .rec-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin-bottom:12px; } .rec-head h3 { font-size:15px; color:var(--dark); }
+    .rec-more { margin-left:auto; padding:4px 0; border:0; background:none; font:500 13px/1.4 inherit; font-family:inherit; color:var(--gray); cursor:pointer; } .rec-more:hover { color:var(--dark); }
+    .rec-lists { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); gap:16px; margin-top:16px; }
+    .rec-row { display:flex; align-items:center; gap:12px; width:calc(100% + 16px); min-height:52px; margin:0 -8px; padding:6px 8px; border:0; border-radius:8px; background:none; font-family:inherit; font-size:13px; text-align:left; color:var(--gray); cursor:pointer; font-variant-numeric:tabular-nums; }
+    .rec-row:hover { background:var(--bg-tab); }
+    .rec-row img { width:36px; height:36px; flex:none; object-fit:contain; image-rendering:pixelated; }
+    .rec-row > span { flex:1; min-width:0; } .rec-row > span > * { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .rec-row b { font-size:14px; font-weight:600; color:var(--dark); }
+    .rec-row .bar { height:4px; margin-top:6px; border-radius:2px; background:var(--border); } .rec-row .bar i { display:block; height:100%; border-radius:2px; background:var(--gold); }
+    .rec-row time { flex:none; min-width:84px; text-align:right; }
+    .rec-row em { flex:none; min-width:42px; font-style:normal; font-weight:600; text-align:right; color:var(--dark); }
+    .rec-none { padding:16px 0 8px; font-size:13px; color:var(--gray); } .rec-none .btn { display:block; margin-top:12px; }
+    .rec-hint { margin-top:20px; font-size:13px; line-height:1.7; color:var(--gray); }
 
     /* 삭제 confirm 다이얼로그 */
     .del-confirm-overlay {
@@ -1888,34 +1888,19 @@
     .leaf-btn { cursor:pointer; transition:transform .18s ease; user-select:none; }
     .leaf-btn:hover { transform:scale(1.18) rotate(-12deg); }
 
-    /* ─ 사냥 잔디 모달 ─ */
-    .hg-layout { display:flex; gap:3px; align-items:flex-start; }
-    .hg-dow-fixed { flex-shrink:0; padding-top:18px; }
-    .hg-grid-wrap {
-      flex:1 1 auto; min-width:0;
-      overflow-x:auto; padding-bottom:6px;
-      -webkit-mask-image: linear-gradient(to right, transparent 0, #000 80px);
-              mask-image: linear-gradient(to right, transparent 0, #000 80px);
-      scrollbar-width:thin; scrollbar-color:transparent transparent;
-    }
-    .hg-grid-wrap:hover { scrollbar-color:rgba(150,158,168,.5) transparent; }
-    .hg-grid-wrap::-webkit-scrollbar { height:6px; }
-    .hg-grid-wrap::-webkit-scrollbar-track { background:transparent; }
-    .hg-grid-wrap::-webkit-scrollbar-thumb { background:transparent; border-radius:3px; transition:background .2s; }
-    .hg-grid-wrap:hover::-webkit-scrollbar-thumb { background:rgba(150,158,168,.5); }
-    .hg-grid { display:flex; gap:3px; width:max-content; margin:0 auto; padding-right:14px; }
-    .hg-col { display:flex; flex-direction:column; gap:3px; }
-    .hg-dow-col { display:flex; flex-direction:column; gap:3px; }
-    .hg-day { height:13px; line-height:13px; font-size:.58rem; color:var(--gray); width:26px; text-align:right; padding-right:4px; box-sizing:border-box; white-space:nowrap; }
-    .hg-months { display:flex; gap:3px; width:max-content; margin:0 auto 5px; height:13px; padding-right:14px; }
-    .hg-month { font-size:.6rem; color:var(--gray); line-height:13px; white-space:nowrap; overflow:visible; }
-    .hg-months-spacer { width:26px; flex-shrink:0; }
-    .hg-cell { width:13px; height:13px; border-radius:2px; background:rgba(128,128,128,.13); }
+    /* ─ 사냥 잔디 — 52주를 화면 폭에 맞춰 늘리고, 폰에서는 14px 칸으로 옆으로 스크롤 ─ */
+    .hg-wrap { position:relative; overflow:auto hidden; scrollbar-width:thin; }
+    .hg-grid { display:grid; min-width:max-content; grid-template:18px repeat(7,auto) / 24px repeat(52,minmax(var(--min,9px),1fr)); grid-auto-flow:column; gap:3px; font-size:11px; color:var(--gray); }
+    @media (max-width:760px) { .hg-grid { --min:14px; } .hg-wrap { padding-bottom:8px; } }
+    .hg-day { position:sticky; left:0; z-index:1; display:flex; align-items:center; height:0; min-height:100%; line-height:0; background:var(--panel); }
+    .hg-month { width:0; line-height:14px; white-space:nowrap; }
+    .hg-cell { aspect-ratio:1; border-radius:20%; background:rgba(128,128,128,.13); }
     .hg-cell.hg-future { background:transparent; }
-    .hg-legend { display:flex; align-items:center; justify-content:flex-end; gap:5px; font-size:.62rem; color:var(--gray); margin-top:10px; }
-    .hg-legend .hg-cell { width:11px; height:11px; }
-    .hg-summary { font-size:.72rem; color:var(--dark); line-height:1.6; margin-bottom:14px; }
-    .hg-summary b { color:var(--green); font-family:'Courier New',monospace; }
+    .hg-cell[title]:hover { outline:2px solid var(--gray); outline-offset:-1px; }
+    .hg-foot { display:flex; align-items:center; gap:4px; margin-top:12px; font-size:12px; color:var(--gray); font-variant-numeric:tabular-nums; }
+    .hg-foot > :first-child { flex:1; } .hg-foot .hg-cell { width:12px; }
+    .hg-sum { display:flex; flex-wrap:wrap; gap:2px 16px; margin-left:auto; font-size:13px; color:var(--gray); font-variant-numeric:tabular-nums; }
+    .hg-sum b { font-weight:600; color:var(--dark); }
 
     /* ═══ 앱 화면 — 왼쪽 메뉴 + 카드. 위쪽 기본 규칙을 덮어쓰므로 스타일의 맨 끝에 둔다 ═══ */
     html { scrollbar-gutter:stable; }
@@ -4417,7 +4402,7 @@ function seasonColor(date, level) {
 }
 
 const HUNT_WEEKS = 52;
-function renderHuntGrid() {
+function huntGridHtml() {
   const daily = loadS()[HUNT_KEY] || {};
   // 진행 중인 구간을 오늘 칸에 실시간 반영 (표시용)
   const live = { ...daily };
@@ -4441,65 +4426,53 @@ function renderHuntGrid() {
     if (ms > best) best = ms;
   }
 
-  // 요일 라벨은 스크롤 밖 고정 열(hg-dow-fixed)에 정적으로 둠
-  let gridH = '', monthsH = '';
+  let gridH = '<span></span>' + ['', '월', '', '수', '', '금', ''].map(d => `<span class="hg-day">${d}</span>`).join('');
   let total = 0, todayMs = 0, activeDays = 0;
   let prevMonth = -1;
   for (let w = 0; w < HUNT_WEEKS; w++) {
     const colTop = new Date(start); colTop.setDate(start.getDate() + w * 7);
     const m = colTop.getMonth();
-    if (m !== prevMonth) { monthsH += `<div class="hg-month" style="width:13px">${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m]}</div>`; prevMonth = m; }
-    else monthsH += `<div class="hg-month" style="width:13px"></div>`;
+    // 첫 주는 바로 다음 달 이름과 겹칠 수 있어, 그 달이 3주 이상 남았을 때만 표시
+    const show = m !== prevMonth && (w > 0 || colTop.getDate() <= 14) && w < HUNT_WEEKS - 1;
+    gridH += `<span class="hg-month">${show ? m + 1 + '월' : ''}</span>`;
+    prevMonth = m;
 
-    let col = '';
     for (let d = 0; d < 7; d++) {
       const cell = new Date(start); cell.setDate(start.getDate() + w * 7 + d);
-      if (cell > today) { col += `<div class="hg-cell hg-future"></div>`; continue; }
+      if (cell > today) { gridH += '<i class="hg-cell hg-future"></i>'; continue; }
       const key = huntDateKey(cell.getTime());
       const ms = live[key] || 0;
       total += ms;
       if (ms > 0) activeDays++;
       if (key === todayKey) todayMs = ms;
       const lv = huntLevel(ms, best);
-      const label = `${cell.getMonth() + 1}/${cell.getDate()} · ${fmtHuntDur(ms)}`;
+      const label = `${cell.getMonth() + 1}월 ${cell.getDate()}일 · ${fmtHuntDur(ms)}`;
       const bg = seasonColor(cell, lv);
       const shadows = [];
       if (cell.getDate() === 1) shadows.push(`inset 0 0 0 1.5px ${seasonColor(cell, 3)}`); // 매월 1일: 그 날 계절색 테두리(살짝 연하게)
       const sty = [];
       if (bg) sty.push(`background:${bg}`);
       if (shadows.length) sty.push(`box-shadow:${shadows.join(',')}`);
-      col += `<div class="hg-cell"${sty.length ? ` style="${sty.join(';')}"` : ''} title="${label}"></div>`;
+      gridH += `<i class="hg-cell"${sty.length ? ` style="${sty.join(';')}"` : ''} title="${label}"></i>`;
     }
-    gridH += `<div class="hg-col">${col}</div>`;
   }
-
-  document.getElementById('hg-months').innerHTML = monthsH;
-  document.getElementById('hg-grid').innerHTML = gridH;
   const avgMs = activeDays > 0 ? total / activeDays : 0;
-  document.getElementById('hg-summary').innerHTML =
-    `오늘 <b>${fmtHuntDur(todayMs)}</b> · 최근 ${HUNT_WEEKS}주 평균 <b>${fmtHuntDur(avgMs)}</b><br>` +
-    `사냥한 날 <b>${activeDays}일</b> · 최고 기록 <b>${fmtHuntDur(best)}</b>`;
-
-  // 색상 범례 — 오늘 기준 계절 색 (첫 칸은 빈칸 회색 유지)
-  document.querySelectorAll('#hunt-grid-modal .hg-legend .hg-cell').forEach((el, i) => {
-    el.style.background = i === 0 ? '' : seasonColor(today, i);
-  });
-
-  // 요약 강조 숫자 — 오늘 계절 색 연동
-  const accent = seasonColor(today, 4);
-  document.querySelectorAll('#hg-summary b').forEach(b => { b.style.color = accent; });
+  const sum = [['오늘', fmtHuntDur(todayMs)], ['사냥한 날', `${activeDays}일`], ['하루 평균', fmtHuntDur(avgMs)], ['최고 기록', fmtHuntDur(best)]];
+  return `<section class="rec-box">
+    <div class="rec-head"><h3>사냥 잔디</h3><div class="hg-sum">${sum.map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join('')}</div></div>
+    <div class="hg-wrap" onclick="huntCellInfo(event)" onmouseover="huntCellInfo(event)"><div class="hg-grid">${gridH}</div></div>
+    <div class="hg-foot"><span id="hg-info">최근 1년 동안 사냥한 시간</span>적음 ${[0, 1, 2, 3, 4].map(l => `<i class="hg-cell"${l ? ` style="background:${seasonColor(today, l)}"` : ''}></i>`).join('')} 많음</div>
+  </section>`;
 }
-
-function openHuntGrid() {
-  huntFlushOngoing(); // 진행 중이면 최신 시간 반영
-  renderHuntGrid();
-  document.getElementById('hunt-grid-modal').style.display = 'flex';
-  // 최신(오늘)이 보이도록 오른쪽 끝으로 스크롤
-  const wrap = document.querySelector('#hunt-grid-modal .hg-grid-wrap');
+// 좁은 화면에서는 최근 날짜부터 보이게
+function huntGridToEnd() {
+  const wrap = document.querySelector('.hg-wrap');
   if (wrap) wrap.scrollLeft = wrap.scrollWidth;
 }
-function closeHuntGrid() {
-  document.getElementById('hunt-grid-modal').style.display = 'none';
+window.addEventListener('resize', huntGridToEnd);
+// 칸을 가리키거나 누르면(모바일) 날짜와 시간을 아래에 표시
+function huntCellInfo(e) {
+  if (e.target.title) document.getElementById('hg-info').textContent = e.target.title;
 }
 
 
@@ -6839,6 +6812,35 @@ function importData(input) {
 }
 
 // ══════════════════════════════════════════
+// 저장된 도감작의 획득 수 / 모을 수 (제외·기준 아이템·카드는 뺌)
+function _savedProgress(mobId, store) {
+  const items  = store[`mob_${mobId}`] || {};
+  const excl      = new Set(store[`excl_${mobId}`] || []);
+  const tlBaseId  = store[`tl_base_${mobId}`]?.id;
+  const meta      = store[`mob_${mobId}_meta`] || {};
+  let done, total;
+  if (activeMob && activeMob.id === mobId) {
+    const activeDrops = activeMob.drops.filter(d => !excl.has(d.id) && d.id !== tlBaseId && d.id !== MONSTER_CARD_ID);
+    total = activeDrops.length;
+    done  = activeDrops.filter(d => (items[d.id]?.count||0) > 0).length;
+  } else {
+    const baseAdj = tlBaseId ? 1 : 0;
+    const allTotal = meta.total || Object.keys(items).length;
+    total = Math.max(1, allTotal - excl.size - baseAdj);
+    done  = Math.min(total, Object.entries(items).filter(([id,s]) => !excl.has(Number(id)) && Number(id) !== tlBaseId && Number(id) !== MONSTER_CARD_ID && (s.count||0)>0).length);
+  }
+  return { done, total };
+}
+function openSavedMob(mobId, name) {
+  // 이미 어떤 탭에 열려있으면 그 탭으로 전환
+  const existingTab = tabs.find(t => t.mob && t.mob.id === mobId);
+  if (existingTab) { switchTab(existingTab.idx); showHunt(); return; }
+  // 현재 탭이 비어있으면 그냥 여기서 열기, 아니면 새 탭 추가
+  if (activeTab().mob && tabs.length < MAX_TABS) addTab();
+  const preset = PRESET.find(m => m.id === mobId);
+  if (preset) activateMob(preset);
+  else fetchMobDrops(mobId, name, 0);
+}
 function renderSaves() {
   const store = loadS();
   const el = document.getElementById('saves-list');
@@ -6867,21 +6869,7 @@ function renderSaves() {
     const savedName = (activeMob && activeMob.id === mobId)
       ? activeMob.name
       : (preset ? preset.name : (store[`mob_${mobId}_meta`]?.name || `#${mobId}`));
-    const items  = store[key] || {};
-    const excl      = new Set(store[`excl_${mobId}`] || []);
-    const tlBaseId  = store[`tl_base_${mobId}`]?.id;
-    const meta      = store[`mob_${mobId}_meta`] || {};
-    let done, total;
-    if (activeMob && activeMob.id === mobId) {
-      const activeDrops = activeMob.drops.filter(d => !excl.has(d.id) && d.id !== tlBaseId && d.id !== MONSTER_CARD_ID);
-      total = activeDrops.length;
-      done  = activeDrops.filter(d => (items[d.id]?.count||0) > 0).length;
-    } else {
-      const baseAdj = tlBaseId ? 1 : 0;
-      const allTotal = meta.total || Object.keys(items).length;
-      total = Math.max(1, allTotal - excl.size - baseAdj);
-      done  = Math.min(total, Object.entries(items).filter(([id,s]) => !excl.has(Number(id)) && Number(id) !== tlBaseId && Number(id) !== MONSTER_CARD_ID && (s.count||0)>0).length);
-    }
+    const { done, total } = _savedProgress(mobId, store);
     const isAct  = activeMob && activeMob.id === mobId;
     const full   = total > 0 && done === total;
     const pct    = total > 0 ? Math.round(done / total * 100) : 0;
@@ -6913,13 +6901,7 @@ function renderSaves() {
         }
         return;
       }
-      // 이미 어떤 탭에 열려있으면 그 탭으로 전환
-      const existingTab = tabs.find(t => t.mob && t.mob.id === mobId);
-      if (existingTab) { switchTab(existingTab.idx); showHunt(); return; }
-      // 현재 탭이 비어있으면 그냥 여기서 열기, 아니면 새 탭 추가
-      if (activeTab().mob && tabs.length < MAX_TABS) addTab();
-      if (preset) activateMob(preset);
-      else fetchMobDrops(mobId, savedName, 0);
+      openSavedMob(mobId, savedName);
     });
     el.appendChild(card);
   });
@@ -7222,7 +7204,9 @@ let _mbookChartHlIdx = null; // 범례 hover/click으로 강조 중인 시리즈
 const MBOOK_CHART_PALETTE = ['#c0453f', '#c99b2e', '#3f7fc9', '#7a4fc9', '#2f9e6e', '#d06b62', '#4f9c98', '#9275a6'];
 
 function openMonsterBook() {
-  mbookSetPage('hunt');
+  // 새로 열면 전체 기록부터, 새로고침이면 보던 화면 그대로 (sessionStorage라 이용자 기록과는 별개)
+  const last = sessionStorage.getItem('maple_page');
+  mbookSetPage(last === '0' ? 0 : ['hunt', 'stats', 'gyubok'].includes(last) ? last : 'records');
   renderTabBar();
 }
 function mbookSyncLeftTabs() {
@@ -7241,6 +7225,7 @@ function mbookSyncTabs() {
 const MBOOK_TITLES = { 0: '몬스터북', records: '전체 기록', stats: '통계', gyubok: '허규복' };
 function mbookSetPage(page, keepPick) {
   _mbookPage = page;
+  sessionStorage.setItem('maple_page', page);
   if (!keepPick) _pickForce = false;
   if (MBOOK_NO_SEL_PAGES.includes(page)) _mbookTab = 'info';
   else {
@@ -7314,7 +7299,11 @@ function renderMbookList() {
   const leftPage = document.getElementById('mbook-left-body');
   if (!leftPage) return;
   const rawCompleted = getTrophyCompleted();
-  if (_mbookPage === 'records') { leftPage.innerHTML = mbookRecordsLeftHtml(rawCompleted, loadS()); return; }
+  if (_mbookPage === 'records') {
+    leftPage.innerHTML = mbookRecordsLeftHtml(rawCompleted, loadS());
+    huntGridToEnd();
+    return;
+  }
   if (_mbookPage === 'stats') { leftPage.innerHTML = mbookStatsLeftHtml(rawCompleted, loadS()); return; }
   if (_mbookPage === 'gyubok') { leftPage.innerHTML = mbookGyubokLeftHtml(); return; }
   const completed = mbookSortedCompleted();
@@ -7360,7 +7349,7 @@ function mbookGyubokLeftHtml() {
   }).join('');
   return `<div class="mbook-page-title">허규복의 도감 <span class="mbook-count">${list.length}마리</span></div>${mbookSortBarHtml()}<div class="mbook-mob-grid">${cells}</div>`;
 }
-// 전체 기록 페이지(왼쪽) — 완료/진행중 도감작 요약 + 사냥 잔디 바로가기
+// 전체 기록 페이지 — 요약 숫자, 사냥 잔디, 진행 중/최근 완료 목록
 function mbookRecordsLeftHtml(completed, store) {
   const inProgress = mbookInProgressList(store, completed);
   const completedMs = completed.reduce((s, c) => s + (c.elapsed || 0), 0);
@@ -7369,14 +7358,41 @@ function mbookRecordsLeftHtml(completed, store) {
   const tiles = [
     ['완료한 도감작', `${completed.length}마리`],
     ['진행 중인 도감작', `${inProgress.length}마리`],
-    ['완료까지 걸린 시간', fmtAvgElapsed(completedMs)],
+    ['완료한 도감작 시간', fmtAvgElapsed(completedMs)],
     ['전체 사냥 시간', fmtAvgElapsed(totalMs)],
   ];
+  const MAX = 5;
+  const row = (id, name, sub, right, onclick) => `<button class="rec-row" onclick="${onclick}"><img src="${mobImg(id)}" alt="" onerror="this.style.visibility='hidden'"><span><b>${escHtml(name)}</b>${sub}</span><em>${right}</em></button>`;
+  const runs = inProgress.slice(0, MAX).map(m => {
+    const tab = tabs.find(t => t.mob?.id === m.mobId), { done, total } = _savedProgress(m.mobId, store);
+    const pct = tab ? parseInt(getPanelOf(tab.idx)?.dataset.pct) || 0 : total ? Math.round(done / total * 100) : 0;
+    const ms = mbookInProgressEntry(m.mobId, store).elapsed;
+    return row(m.mobId, m.name, `<small class="bar"><i style="width:${pct}%"></i></small>`, `${pct}%`, `recOpenRun(${m.mobId})`).replace('<em>', `<time>${fmtAvgElapsed(ms)}</time><em>`);
+  }).join('');
+  const dones = completed.slice().sort((a, b) => (b.date || '') > (a.date || '') ? 1 : (b.date || '') < (a.date || '') ? -1 : 0).slice(0, MAX).map(c => {
+    const kills = _calcTrophyKills(c, store);
+    const sub = [c.date ? String(c.date).slice(0, 10).replace(/-/g, '.') : '', kills ? `${kills.toLocaleString()}마리` : ''].filter(Boolean).join(' · ');
+    return row(c.mobId, c.mobName, `<small style="font-size:12px">${sub}</small>`, c.elapsed ? fmtAvgElapsed(c.elapsed) : '-', `recOpenDone(${c.mobId})`);
+  }).join('');
   return `<div class="rec-tiles">${tiles.map(([k, v]) => `<div class="rec-tile"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
-    <div class="rec-msg">
-      <div>도감작을 하셨다는 것은 메이플랜드에서 다른 사람과는 다른 재미를 찾아 게임을 즐기고 있다는 것입니다!<br><b>항상 응원합니다!</b> 다들 감기 조심하시고 따뜻하게 보내세요!!</div>
-      <button class="btn" onclick="openHuntGrid()">🌱 사냥 잔디 보기</button>
-    </div>`;
+    ${huntGridHtml()}
+    <div class="rec-lists">
+      <section class="rec-box"><div class="rec-head"><h3>진행 중인 도감작</h3>${inProgress.length > MAX ? `<button class="rec-more" onclick="showHunt();openPicker()">${inProgress.length}마리 모두 보기</button>` : ''}</div>
+        ${runs || '<div class="rec-none">진행 중인 도감작이 없어요.<button class="btn" onclick="showHunt();openPicker()">도감작 시작하기</button></div>'}</section>
+      <section class="rec-box"><div class="rec-head"><h3>최근 완료한 도감작</h3>${completed.length ? '<button class="rec-more" onclick="mbookSetPage(0)">몬스터북에서 보기</button>' : ''}</div>
+        ${dones || '<div class="rec-none">아직 완료한 도감작이 없어요. 완료하고 저장하면 여기에 모여요.</div>'}</section>
+    </div>
+    <div class="rec-hint">도감작을 하셨다는 것은 메이플랜드에서 다른 사람과는 다른 재미를 찾아 게임을 즐기고 있다는 것입니다! 항상 응원합니다! 다들 감기 조심하시고 따뜻하게 보내세요!!<br>수정사항, 오류제보는 디스코드 ddollero로 부탁드립니다.</div>`;
+}
+function recOpenRun(mobId) {
+  const m = mbookInProgressList(loadS(), []).find(m => m.mobId === mobId);
+  showHunt();
+  openSavedMob(mobId, m?.name);
+}
+function recOpenDone(mobId) {
+  _mbookSel = mobId;
+  mbookSetPage(0);
+  if (window.innerWidth <= 900) mbookSelect(mobId);
 }
 // 통계 페이지(왼쪽) — 완료한 몬스터를 클릭해 그래프에 추가/제거하는 선택 그리드
 // 저장된 도감작(store의 mob_숫자 키) 중 아직 완료 목록에 없는 것들 — 진행중인 도감작 목록
@@ -7492,14 +7508,7 @@ function renderMbookRight() {
   const completed = getTrophyCompleted();
   if (_mbookPage === 'records') {
     titleEl.textContent = '';
-    const card = (page, img, title, ...lines) => `<button class="rec-card" onclick="mbookSetPage(${page})">${img}<span><b>${title}</b>${lines.map(l => `<p>${l}</p>`).join('')}</span></button>`;
-    bodyEl.innerHTML = `<div class="rec-guide">
-      ${card("'hunt'", '<i class="rec-crop hunt"></i>', '도감작하기', '스톱워치로 소요시간을 재면서 아이템 획득을 기록해보세요. 모으지 않는 아이템(물약, 기타템 등)은 제외할 수 있습니다.', '제외하지 않은 아이템 혹은 설정한 기준 아이템으로 사냥 마릿수를 계산합니다.')}
-      ${card('0', '<img src="dogam-icon.png" alt="">', '몬스터북', '완료한 도감작을 얼마 동안 어떻게 했는지 자세하게 보여줍니다.', '획득한 아이템과 통계, 언제 어떤 아이템을 먹었는지 확인해보세요.')}
-      ${card("'stats'", '<i class="rec-crop stats"></i>', '통계', '완료했거나 진행 중인 도감작, 그리고 허규복의 도감작을 그래프로 비교합니다.', '지금 하는 도감작이 유난히 안 나오는지, 허규복은 진짜 운이 안 좋은 편인지 직접 확인해보세요!')}
-      ${card("'gyubok'", '<img src="gyubok-icon-sepia.svg" alt="">', '허규복', '규복님이 이제까지 해온 도감작의 발자취입니다. 어떤 여정을 거쳐오셨는지 확인해보세요.')}
-    </div>
-    <div class="rec-hint">수정사항, 오류제보는 디스코드 ddollero로 부탁드립니다.</div>`;
+    bodyEl.innerHTML = '';
     return;
   }
   if (_mbookPage === 'stats') {
@@ -8640,7 +8649,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <button id="theme-toggle" onclick="toggleTheme()" title="테마 바꾸기" aria-label="테마 바꾸기">☀️</button>
     </div>
   </aside>
-  <div id="ver-label">똘레로_2.013.1</div>
+  <div id="ver-label">똘레로_2.014.0</div>
   <main class="mbook-pages is-hunt">
     <h1 class="app-title" id="app-title"></h1>
     <div class="mbook-page mbook-left">
@@ -8809,41 +8818,6 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 </div>
 
-
-<!-- 사냥 잔디 모달 -->
-<div id="hunt-grid-modal" onclick="if(event.target===this)closeHuntGrid()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:9000;align-items:center;justify-content:center;padding:20px;">
-  <div style="background:var(--panel);border:1px solid var(--border);border-radius:16px;max-width:420px;width:100%;padding:20px 22px 18px;position:relative;box-shadow:var(--shadow-card);">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border);">
-      <span style="font-size:.9rem;font-weight:700;color:var(--dark);">🌱 도감작 잘 하고 계신가요?</span>
-      <button onclick="closeHuntGrid()" style="background:none;border:none;color:var(--gray);font-size:1.1rem;cursor:pointer;padding:2px 6px;border-radius:4px;">&times;</button>
-    </div>
-    <div class="hg-summary" id="hg-summary"></div>
-    <div class="hg-layout">
-      <div class="hg-dow-col hg-dow-fixed">
-        <div class="hg-day"></div>
-        <div class="hg-day">Mon</div>
-        <div class="hg-day"></div>
-        <div class="hg-day">Wed</div>
-        <div class="hg-day"></div>
-        <div class="hg-day">Fri</div>
-        <div class="hg-day"></div>
-      </div>
-      <div class="hg-grid-wrap">
-        <div class="hg-months" id="hg-months"></div>
-        <div class="hg-grid" id="hg-grid"></div>
-      </div>
-    </div>
-    <div class="hg-legend">
-      <span>적음</span>
-      <span class="hg-cell"></span>
-      <span class="hg-cell"></span>
-      <span class="hg-cell"></span>
-      <span class="hg-cell"></span>
-      <span class="hg-cell"></span>
-      <span>많음</span>
-    </div>
-  </div>
-</div>
 
 <!-- 스톱워치 단축키 안내 모달 -->
 <div id="sw-help-modal" onclick="if(event.target===this)closeSwHelp()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:9000;align-items:center;justify-content:center;padding:20px;">
@@ -9436,6 +9410,15 @@ function _renderTlModalRows(mob, tab) {
 // 패치노트
 // ══════════════════════════════════════════
 const PATCH_NOTES = [
+  {
+    ver: '2.014.0', date: '26.12.23',
+    feat: [
+      '전체 기록 화면 개편 — 메뉴 설명 대신 사냥 잔디, 진행 중인 도감작, 최근 완료한 도감작을 한 화면에 표시',
+      '사냥 잔디 — 버튼을 누르지 않아도 1년치를 화면 폭에 맞춰 표시, 칸에 마우스를 올리거나 누르면 그날 사냥한 시간 확인 (모바일은 옆으로 밀어서 보기)',
+      '진행 중인 도감작을 누르면 바로 이어서 하기, 완료한 도감작을 누르면 몬스터북 상세로 이동',
+      '사이트를 새로 열면 전체 기록 화면부터 시작 (새로고침하면 보던 화면 그대로)',
+    ],
+  },
   {
     ver: '2.013.1', date: '26.12.23',
     feat: [
@@ -10377,8 +10360,10 @@ function closeSwHelp() {
 const WELCOME_NOTICE = [
   { text: '몬스터를 검색하거나 ID로 직접 불러와서 도감작을 시작하세요' },
   { text: '아이템을 클릭하면 획득 개수가 올라갑니다 (우클릭: 기준 지정·메모·숨기기 등 메뉴)' },
+  { text: '모으지 않는 아이템(물약, 기타템 등)은 제외할 수 있고, 남은 아이템이나 직접 정한 기준 아이템으로 사냥 마릿수를 계산해요' },
   { text: '스톱워치로 사냥 시간을 재고, 오버레이(문서 PiP)로 화면 위에 띄워둘 수 있어요' },
   { text: '몬스터북에서 완료한 도감작을 모아보고, 통계 페이지에서 그래프로 비교할 수 있어요' },
+  { text: '허규복 페이지에서는 규복님이 지금까지 해온 도감작을 볼 수 있어요' },
 ];
 function _renderWelcomeNotice() {
   return WELCOME_NOTICE.map(item => `
