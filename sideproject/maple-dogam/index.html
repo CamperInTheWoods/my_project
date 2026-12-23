@@ -898,6 +898,7 @@
     .sw-reset:hover { background:var(--sw-ch-bg); color:var(--sw-ch-col); border-color:var(--sw-syn-bdr); filter:none; transform:none; }
     .sw-channel { background:var(--sw-ch-bg); color:var(--sw-ch-col); font-size:.8rem; }
     .sw-sync { background:var(--sw-syn-bg); color:var(--sw-syn-col); border:1px solid var(--sw-syn-bdr); font-size:.72rem; padding:6px 10px; border-radius:8px; cursor:pointer; display:none; }
+    .sw-match { background:none; color:var(--sw-syn-col); border:1px dashed var(--sw-syn-bdr); font-size:.66rem; padding:5px 8px; border-radius:8px; cursor:pointer; }
     .sw-sync.sw-sync-on { background:#1a6fa8; color:#fff; border-color:#1a6fa8; }
 
     /* 설정에서 획득 기록/타임라인 섹션 전체를 끌 수 있음 (tl-section은 렌더링 시 인라인 style로도
@@ -3286,7 +3287,7 @@ function tabSyncToggle(tabIdx) {
   const tab = tabs.find(t => t.idx === tabIdx);
   if (!tab) return;
   tab.synced = !tab.synced;
-  updateSyncBtn(getPanelOf(tabIdx), tab);
+  updateAllSyncBtns();
   renderTabBar();
   saveTabsState();
 }
@@ -3302,6 +3303,66 @@ function updateSyncBtn(panel, tab) {
 
 function updateAllSyncBtns() {
   tabs.forEach(t => updateSyncBtn(getPanelOf(t.idx), t));
+  updateMatchBtns();
+}
+
+// ── 동기화된 몹끼리 스톱워치 시간이 다를 때 맞추기 ──
+const SW_DIFF_MS = 1000; // 버튼 하나로 같이 시작해도 몇 ms는 어긋나므로 1초 미만은 같은 시간으로 본다
+// 가장 긴 시간과, 그보다 뒤처진 탭 목록 (짧은 쪽을 늘리기만 한다 — 줄이면 이미 찍힌 기록이 미래가 됨)
+function _swBehind() {
+  const group = tabs.filter(t => t.synced && t.mob);
+  const max = Math.max(0, ...group.map(t => swElapsed(t)));
+  return { max, behind: group.filter(t => max - swElapsed(t) >= SW_DIFF_MS) };
+}
+function updateMatchBtns() {
+  const differs = _swBehind().behind.length > 0;
+  tabs.forEach(t => {
+    const btn = getPanelOf(t.idx)?.querySelector('.sw-match');
+    if (btn) btn.style.display = differs && t.synced && t.mob ? '' : 'none';
+  });
+}
+// 저장된 획득 시간·채널변경 시간을 ms만큼 뒤로 민다 (시간 기록이 없는 항목은 그대로)
+function _swShiftRecords(mobId, ms) {
+  const s = loadS();
+  const shift = v => v == null ? v : v + ms;
+  Object.values(s[`mob_${mobId}`] || {}).forEach(st => {
+    if (!st || typeof st !== 'object') return;
+    if (st.firstTime != null) st.firstTime = shift(st.firstTime);
+    if (Array.isArray(st.times)) st.times = st.times.map(shift);
+  });
+  const ch = s[`sw_ch_${mobId}`];
+  if (ch) s[`sw_ch_${mobId}`] = ch.map(shift);
+  saveS(s);
+}
+function swMatchTime() {
+  const { max, behind } = _swBehind();
+  if (!behind.length) return;
+  const list = behind.map(t => {
+    const el = swElapsed(t);
+    return `· ${t.mob.name}: ${fmtTimeLog(el)} → ${fmtTimeLog(max)} (기록도 ${fmtTimeLog(max - el)} 뒤로 이동)`;
+  }).join('\n');
+  if (!confirm(
+    '스톱워치 시간을 가장 긴 쪽에 맞출까요?\n\n' + list +
+    '\n\n✅ 실수로 동기화가 풀렸거나 한쪽만 켜져서 시간이 틀어졌을 때 사용하세요.' +
+    '\n⛔ 다른 곳에서 한 몹만 더 캐고 온 경우에는 하지 마세요. 정상적인 시간 차이입니다.' +
+    '\n\n아이템·채널변경 기록 시간이 함께 바뀌며 되돌릴 수 없습니다.')) return;
+  // 확인창이 떠 있는 동안에도 시간이 흐르므로 기준 시간을 다시 구한다
+  const target = _swBehind().max;
+  behind.forEach(t => {
+    const diff = target - swElapsed(t);
+    if (diff <= 0) return;
+    t.sw.base += diff;
+    saveSwState(t);
+    _swShiftRecords(t.mob.id, diff);
+    const p = getPanelOf(t.idx);
+    renderItemGridInPanel(p, t.mob);
+    const logList = p?.querySelector('.sw-log-list');
+    if (logList) { logList.innerHTML = ''; restoreLogEntries(p, t.mob); }
+    swTickPanel(p, t);
+    renderTimeline(p, t.mob, t);
+  });
+  updateMatchBtns();
+  showToast('스톱워치와 기록 시간을 맞췄습니다');
 }
 
 // sw 상태를 localStorage에 저장 (몹별)
@@ -3322,6 +3383,7 @@ function restoreSwState(tab, mob) {
   tab.sw.ticker = null;
   tab.sw.startTs = null;
   tab.sw.base = saved ? (saved.base || 0) : 0;
+  updateMatchBtns();
 }
 
 // 진행 중 페이지를 닫을 때 경과시간 보존 (복원은 정지 상태)
@@ -3336,7 +3398,7 @@ document.addEventListener('visibilitychange', () => {
 
 // ── 📌 PiP 오버레이 (항상 위 작은 창, 활성 탭 스톱워치) ──
 let _pipWin = null, _pipTimer = null, _ovFitTicks = 0;
-let _ovFitKeepW = false; // true면 창 높이만 맞추고 사용자가 조절한 폭은 유지
+let _ovFitW = null; // 맞출 창 폭 — null이면 기본 폭, 숫자면 그 폭 (사용자가 조절한 폭 유지용)
 // 펼쳐놓은 타임라인 클러스터 키 집합. 타임라인은 매 틱 innerHTML로 다시 그려지므로
 // 펼침 상태를 DOM에 둘 수 없어 여기에 따로 보관한다. 키는 `몹id:가장이른획득시각`.
 let _ovExpanded = new Set();
@@ -3408,8 +3470,8 @@ function _ovStyleText() {
     .ov-tl-tick-label{position:absolute;top:calc(50% + 10px);transform:translateX(-50%);font-size:.48rem;color:${t.name};white-space:nowrap;pointer-events:none;z-index:1;}
     .ov-tl-ch{position:absolute;top:50%;width:2px;height:11px;transform:translate(-50%,-50%);background:rgba(255,255,255,.95);box-shadow:0 0 0 1px rgba(0,0,0,.25);border-radius:1px;z-index:2;}
     .ov-tl-callout{position:absolute;transform:translateX(-50%);z-index:4;cursor:pointer;}
-    .ov-tl-callout.up{bottom:calc(50% + 6px);}
-    .ov-tl-callout.down{top:calc(50% + 6px);}
+    .ov-tl-callout.up{bottom:calc(50% + 6px + var(--lane,0px));}
+    .ov-tl-callout.down{top:calc(50% + 6px + var(--lane,0px));}
     .ov-tl-callout-inner{position:relative;}
     .ov-tl-callout-box{position:relative;width:30px;height:30px;border:1.5px solid rgba(0,0,0,.4);border-radius:5px;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;}
     .ov-tl-callout-box img{width:24px;height:24px;object-fit:contain;image-rendering:pixelated;display:block;border-radius:4px;
@@ -3441,25 +3503,47 @@ function _ovStyleText() {
     .ov-ctx-item.danger{color:#e0584e;}
     .ov-ctx-item.danger:hover{background:rgba(220,80,80,.12);}
     .ov-ctx-sep{height:1px;background:${t.name}33;margin:3px 0;}
-    /* 아이템 트레이 — 칸이 많아 배경까지 칠하면 산만하므로 확률색은 테두리에만 쓴다 (색은 인라인 border-color) */
+    /* 몹마다 시간이 달라 막대가 나뉜 상태 — 누적 시간이 아이템에 가려지지 않게 막대 안에 쓴다 */
+    .ov-tl-row.split{height:100px;}
+    body.small .ov-tl-row.split{height:86px;}
+    .ov-tl-row.split .ov-tl-track{height:11px;}
+    .ov-tl-row.split .ov-tl-tick-label{z-index:3;transform:translateY(-50%);margin-left:3px;font-size:9px;line-height:1;font-weight:700;color:#fff;text-shadow:0 0 2px #000,0 0 2px #000;}
+    /* 아이템 트레이 — 칸이 많아 배경까지 칠하면 산만하므로 확률색은 테두리에만 쓴다 (색은 인라인 --rc) */
     #ov-wrap>#ov-tray{grid-column:1/-1;}
     .ov-tray{width:100%;box-sizing:border-box;padding:3px;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;}
     .ov-tray-mob{display:flex;align-items:flex-start;gap:6px;}
     .ov-tray-mob+.ov-tray-mob{margin-top:5px;padding-top:6px;border-top:1px solid ${t.name}44;}
     .ov-tray-mobicon{width:30px;height:30px;object-fit:contain;image-rendering:pixelated;flex-shrink:0;}
     .ov-tray-cells{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0;}
-    .ov-tray-cell{position:relative;width:30px;height:30px;box-sizing:border-box;border:1.5px solid;border-radius:5px;background:${t.name}1c;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+    .ov-tray-cell{position:relative;width:30px;height:30px;box-sizing:border-box;border:1.5px solid var(--rc);border-radius:5px;background:${t.name}1c;display:flex;align-items:center;justify-content:center;cursor:pointer;}
     .ov-tray-cell img{width:22px;height:22px;object-fit:contain;image-rendering:pixelated;}
     .ov-tray-cell:hover{background:${t.name}4d;}
+    /* 아직 못 먹은 아이템은 어둡게, 마우스를 올리면 원래 밝기로 */
+    .ov-tray-cell img{transition:filter .12s,opacity .12s;}
+    .ov-tray-cell.none:not(:hover){border-color:color-mix(in srgb,var(--rc) 28%,${t === OV_THEME.dark ? '#2c3038' : '#b4b8be'});}
+    .ov-tray-cell.none:not(:hover) img{filter:${t === OV_THEME.dark ? 'brightness(.85) saturate(.5)' : 'brightness(.5) saturate(.5)'};opacity:.55;}
     .ov-tray-cell.base{box-shadow:0 0 0 2px #e8b923;}
     .ov-tray-cell.base::before{content:'⚑';position:absolute;top:-4px;left:-3px;font-size:.6rem;line-height:1;color:#e8b923;text-shadow:0 0 2px #000,0 0 2px #000;z-index:1;pointer-events:none;}
     .ov-tray-cnt{position:absolute;right:-2px;bottom:-2px;min-width:12px;padding:0 2px;box-sizing:border-box;border-radius:6px;background:rgba(30,26,18,.88);color:#fff;font-size:.5rem;line-height:12px;font-weight:700;text-align:center;pointer-events:none;}
     .ov-tray-cnt:empty{display:none;}
+    /* 우상단 빠른 설정 버튼 — 타임라인 아이템과 겹치지 않게 위쪽에 얇은 줄을 확보 */
+    body.has-tools{padding-top:20px;}
+    body.small.has-tools{padding-top:18px;}
+    #ov-tools{position:fixed;top:0;right:0;padding:2px 4px 3px 24px;display:flex;gap:3px;z-index:7000;opacity:0;transition:opacity .12s;}
+    #ov-tools:hover{opacity:1;} /* 평소엔 숨기고 우상단에 마우스를 올렸을 때만 표시 */
+    #ov-tools button{font-family:inherit;font-size:9px;line-height:1;height:15px;min-width:18px;padding:0 5px;border:none;border-radius:4px;background:${t.name}26;color:${t.fg};opacity:.8;cursor:pointer;white-space:nowrap;}
+    #ov-tools button:hover{opacity:1;background:${t.name}55;}
+    #ov-tools button.on{background:${t.ch};color:#fff;opacity:.9;}
     #ov-tip{position:fixed;z-index:8000;display:none;background:#1e1a12;color:#f0e6c8;font-size:.66rem;font-weight:700;padding:3px 7px;border-radius:5px;white-space:nowrap;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.4);}
     /* 스몰 모드 */
     body.small .ov-tray-cells{gap:3px;}
     body.small .ov-tray-cell,body.small .ov-tray-mobicon{width:25px;height:25px;}
     body.small .ov-tray-cell img{width:18px;height:18px;}
+    /* 동기화된 몹들이 모두 한 줄에 들어갈 때만 좌우로 나란히 (판단은 _ovTrayFitsSide) */
+    .ov-tray.side{display:flex;}
+    .ov-tray.side .ov-tray-mob{flex:0 0 auto;}
+    .ov-tray.side .ov-tray-cells{flex-wrap:nowrap;}
+    .ov-tray.side .ov-tray-mob+.ov-tray-mob{margin:0 0 0 10px;padding:0 0 0 10px;border-top:none;border-left:1px solid ${t.name}44;}
     body.small{gap:5px;padding-top:6px;}
     body.small #ov-mobs{min-height:46px;}
     body.small #ov-mobs img{width:46px;height:46px;}
@@ -3533,8 +3617,13 @@ function _ovBaseW() {
 }
 function _ovWinSize() {
   const sz = _ovWinSizeBase();
+  sz.h += getSetting('ov_small') ? 12 : 10; // 우상단 버튼 줄
   if (getSetting('ov_show_tray')) sz.h += _ovTrayEstH(sz.w);
   return sz;
+}
+// 그 몹 탭의 스톱워치 시간 (동기화 중이어도 몹마다 다를 수 있음)
+function _ovMobElapsed(mob, fallbackTab) {
+  return swElapsed(tabs.find(t => t.mob && t.mob.id === mob.id) || fallbackTab);
 }
 // 오버레이에 표시할 몹 목록 (동기화 중이면 동기화된 몹 전부)
 function _ovMobs(tab) {
@@ -3552,15 +3641,26 @@ function _ovTrayDrops(mob, store) {
     return true;
   });
 }
+function _ovTrayCellSize() {
+  return getSetting('ov_small') ? { cell: 25, gap: 3 } : { cell: 30, gap: 4 };
+}
+// 동기화된 몹들의 트레이가 각각 한 줄로 나란히 들어가는지 — 하나라도 줄이 넘치면 위아래로 쌓는다
+function _ovTrayFitsSide(dropCounts, availW) {
+  if (dropCounts.length < 2) return false;
+  const { cell, gap } = _ovTrayCellSize();
+  const need = dropCounts.reduce((w, n) => w + cell + 6 + Math.max(0, n * (cell + gap) - gap), 0);
+  return need + (dropCounts.length - 1) * 21 <= availW; // 21 = 구분선 좌우 여백 + 선
+}
 // 창을 열기 전에 쓸 트레이 예상 높이 (실제 높이는 열린 뒤 _ovFitSize가 보정)
 function _ovTrayEstH(winW) {
-  const small = getSetting('ov_small');
-  const cell = small ? 25 : 30, gap = small ? 3 : 4;
+  const { cell, gap } = _ovTrayCellSize();
   const mobs = _ovMobs(activeTab()), store = loadS();
+  const counts = mobs.map(m => _ovTrayDrops(m, store).length);
+  if (_ovTrayFitsSide(counts, winW - 26)) return 11 + cell;
   const cellsW = winW - 26 - (mobs.length > 1 ? cell + 6 : 0);
   const perRow = Math.max(1, Math.floor((cellsW + gap) / (cell + gap)));
   return mobs.reduce((h, m, i) => {
-    const rows = Math.max(1, Math.ceil(_ovTrayDrops(m, store).length / perRow));
+    const rows = Math.max(1, Math.ceil(counts[i] / perRow));
     return h + rows * (cell + gap) - gap + (i ? 12 : 0);
   }, 11);
 }
@@ -3585,22 +3685,25 @@ function _ovRenderTray(d, mobs) {
       ${mobs.length > 1 ? `<img class="ov-tray-mobicon" src="${m.img || mobImg(m.id)}" data-name="${escHtml(m.name)}">` : ''}
       <div class="ov-tray-cells">${drops.map(dr => {
         const isCard = dr.id === MONSTER_CARD_ID;
-        return `<div class="ov-tray-cell" style="border-color:${tlRarity(dr.rate).color}" data-mob-id="${m.id}" data-drop-id="${dr.id}" data-name="${escHtml(isCard ? '몬스터카드' : (dr.name || ''))}"><img src="${isCard ? MONSTER_CARD_IMG : itemImg(dr.id)}"><span class="ov-tray-cnt"></span></div>`;
+        return `<div class="ov-tray-cell" style="--rc:${tlRarity(dr.rate).color}" data-mob-id="${m.id}" data-drop-id="${dr.id}" data-name="${escHtml(isCard ? '몬스터카드' : (dr.name || ''))}"><img src="${isCard ? MONSTER_CARD_IMG : itemImg(dr.id)}"><span class="ov-tray-cnt"></span></div>`;
       }).join('')}</div>
     </div>`).join('');
     el.querySelectorAll('.ov-tray-cell').forEach(c => {
       const img = c.querySelector('img');
       img.onerror = () => onItemImgError(img, Number(c.dataset.dropId));
     });
-    _ovFitKeepW = true;
+    _ovFitW = _pipWin.innerWidth;
     _ovFitTicks = 6;
   }
+  // offsetWidth 기준이라 스크롤바가 생겼다 없어져도 배치가 흔들리지 않는다 (6 = 좌우 padding)
+  el.classList.toggle('side', _ovTrayFitsSide(groups.map(g => g.drops.length), el.offsetWidth - 6));
   const baseIds = new Map(mobs.map(m => [m.id, huntBaseDrop(m)?.id]));
   el.querySelectorAll('.ov-tray-cell').forEach(c => {
     const mobId = Number(c.dataset.mobId), dropId = Number(c.dataset.dropId);
     c.classList.toggle('base', baseIds.get(mobId) === dropId);
     const cnt = store[`mob_${mobId}`]?.[dropId]?.count || 0;
     const prev = Number(c.dataset.cnt || 0);
+    c.classList.toggle('none', cnt === 0);
     if (cnt === prev) return;
     c.dataset.cnt = cnt;
     c.querySelector('.ov-tray-cnt').textContent = cnt || '';
@@ -3750,6 +3853,13 @@ async function openOverlay() {
     <div class="ov-timeline" id="ov-timeline" style="display:none"></div>
     <div class="ov-tray" id="ov-tray" style="display:none"></div>`;
   pip.document.body.appendChild(wrap);
+  const toolsEl = pip.document.createElement('div');
+  toolsEl.id = 'ov-tools';
+  toolsEl.innerHTML = '<button data-act="expand" title="겹친 아이템을 클릭 없이 항상 펼치기">펼치기</button>' +
+    '<button data-act="size"></button><button data-act="theme" title="테마 변경"></button>';
+  toolsEl.addEventListener('click', (e) => _ovToolClick(e.target.closest('button')?.dataset.act));
+  pip.document.body.appendChild(toolsEl);
+  pip.document.body.classList.add('has-tools');
   const tipEl = pip.document.createElement('div');
   tipEl.id = 'ov-tip';
   pip.document.body.appendChild(tipEl);
@@ -3818,8 +3928,42 @@ async function openOverlay() {
   _pipTimer = pip.setInterval(_overlayTick, 80); // PiP 창 기준 타이머 → 백그라운드 throttle 안 됨
   _overlayTick();
   // 오픈 직후 ~1.5초 동안 매 틱 콘텐츠 높이에 맞춰 보정 → 브라우저가 크기를 언제 확정하든 그 사이에 잡힘.
-  _ovFitKeepW = false;
+  _ovFitW = null;
   _ovFitTicks = 18;
+}
+// 오버레이 우상단 빠른 설정 버튼
+function _ovToolClick(act) {
+  if (act === 'expand') {
+    onSettingChange('ov_tl_expand', !getSetting('ov_tl_expand'));
+  } else if (act === 'size') {
+    // 창을 늘려 쓰던 비율을 유지한 채 크기 모드만 전환
+    const ratio = _pipWin.innerWidth / _ovBaseW();
+    onSettingChange('ov_small', !getSetting('ov_small'));
+    _ovFitW = Math.round(_ovBaseW() * ratio);
+    _ovFitSize();
+  } else if (act === 'theme') {
+    // 오버레이에는 '책' 테마 색이 따로 없어(라이트와 동일) 눌러도 안 바뀐 것처럼 보이므로 건너뛴다
+    const list = Object.keys(OV_THEME);
+    const cur = document.documentElement.getAttribute('data-theme') || 'light';
+    applyTheme(list[(Math.max(0, list.indexOf(cur)) + 1) % list.length]);
+    _overlayTick();
+  } else return;
+  renderSettings(); // 본문 설정창의 체크 상태도 같이 갱신
+}
+function _ovRenderTools(d) {
+  const el = d.getElementById('ov-tools');
+  if (!el) return;
+  const small = !!getSetting('ov_small'), expand = !!getSetting('ov_tl_expand'), tl = !!getSetting('ov_tl_layout');
+  const theme = document.documentElement.getAttribute('data-theme') || 'light';
+  const key = [small, expand, tl, theme].join();
+  if (el.dataset.k === key) return;
+  el.dataset.k = key;
+  const [exBtn, szBtn, thBtn] = el.children;
+  exBtn.style.display = tl ? '' : 'none'; // 타임라인이 있을 때만 의미 있음
+  exBtn.classList.toggle('on', expand);
+  szBtn.textContent = small ? '크게' : '작게';
+  szBtn.title = small ? '큰 모드로 전환' : '스몰 모드로 전환';
+  thBtn.textContent = THEME_ICON[theme] || THEME_ICON.light;
 }
 // 실제 콘텐츠(wrap) 높이를 측정해 창 크기를 맞춤
 function _ovFitSize() {
@@ -3828,12 +3972,20 @@ function _ovFitSize() {
     const wrap = pip.document.getElementById('ov-wrap');
     if (!wrap) return;
     const small = getSetting('ov_small');
-    const padTop = small ? 6 : 10;
+    const body = pip.document.body;
+    const padTop = parseFloat(pip.getComputedStyle(body).paddingTop) || 0;
+    const wantW = _ovFitW ?? _ovBaseW();
+    // 폭이 바뀌면 트레이 줄 수가 달라지므로, 바뀔 폭으로 미리 배치해 보고 높이를 잰다
+    // (창 크기 변경은 클릭 한 번에 한 번만 허용될 수 있어 폭과 높이를 한 번에 맞춰야 함)
+    if (wantW !== pip.innerWidth) {
+      body.style.width = wantW + 'px';
+      _ovRenderTray(pip.document, _ovMobs(activeTab()));
+    }
     // 트레이가 스크롤 중이면 가려진 만큼 더해서 전부 보이는 높이를 구한다
     const tray = pip.document.getElementById('ov-tray');
     const trayHidden = tray ? tray.scrollHeight - tray.clientHeight : 0;
     const wantH = Math.ceil(padTop + wrap.getBoundingClientRect().height + trayHidden + (small ? 4 : 6));
-    const wantW = _ovFitKeepW ? pip.innerWidth : _ovBaseW();
+    body.style.width = '';
     const dh = pip.innerHeight - wantH;
     const dw = pip.innerWidth - wantW;
     if (Math.abs(dh) > 2 || Math.abs(dw) > 2) pip.resizeBy(-dw, -dh);
@@ -3851,8 +4003,9 @@ function buildOverlaySnapshot(withTimeline = false, windowWidth = null) {
   const chEntries = getActivePanel()?.querySelectorAll('.sw-log-entry.sw-log-channel');
   const lastCh = chEntries?.length ? chEntries[chEntries.length - 1] : null;
   const picks = [];
-  let lastItemT = 0;
+  let lastItemMs = null; // 몹마다 스톱워치가 다를 수 있어 각자 시계로 '얼마나 전인지'를 구해 비교
   mobs.forEach(m => {
+    const mobNow = _ovMobElapsed(m, tab);
     const mobData = store[`mob_${m.id}`] || {};
     const excl = new Set(store[`excl_${m.id}`] || []);
     const tlBase = store[`tl_base_${m.id}`] || null;
@@ -3863,7 +4016,8 @@ function buildOverlaySnapshot(withTimeline = false, windowWidth = null) {
       (mobData[idStr]?.times || []).forEach(tm => {
         if (tm == null) return;
         picks.push({ mobId: m.id, dropId: id, name: names.get(id) || '', t: tm });
-        if (tm > lastItemT) lastItemT = tm;
+        const ago = Math.max(0, mobNow - tm);
+        if (tm > 0 && (lastItemMs === null || ago < lastItemMs)) lastItemMs = ago;
       });
     });
   });
@@ -3875,7 +4029,7 @@ function buildOverlaySnapshot(withTimeline = false, windowWidth = null) {
     running: tab.sw.startTs !== null,
     elapsedMs,
     chTimeMs: lastCh ? Math.max(0, elapsedMs - (parseFloat(lastCh.dataset.chMs) || 0)) : null,
-    lastItemMs: lastItemT > 0 ? Math.max(0, elapsedMs - lastItemT) : null,
+    lastItemMs,
     mobs: mobs.map(m => ({ id: m.id, name: m.name, img: m.img || null })),
     itemCards: mobs.map(m => {
       const bd = huntBaseDrop(m);
@@ -4031,6 +4185,7 @@ function _overlayTick() {
       tlEl.innerHTML = buildOverlayTimelineHtml(mobs, tab, trackWidthPx);
     }
   }
+  _ovRenderTools(d);
   _ovRenderTray(d, mobs);
   // 오픈/토글 직후 잠깐 동안만 창 크기를 콘텐츠에 맞춰 보정
   if (_ovFitTicks > 0) { _ovFitTicks--; _ovFitSize(); }
@@ -4067,8 +4222,18 @@ function buildOverlayTimelineHtml(mobs, tab, trackWidthPx) {
   const TL_TICK_MS = 1800000;   // 30분마다 눈금
   const OVERLAP_PX = 24;        // 이 픽셀 이내로 가까우면 같은 클러스터로 묶음 — 시간 범위가
                                  // 넓어져서(=간격이 벌어져서) 픽셀상 충분히 떨어지면 자동으로 풀림
-  const nowMs = swElapsed(tab);
+  // 몹마다 스톱워치가 다를 수 있다. '지금'은 같은 위치에 맞추고 시간은 각자 누적 시간으로 계산한다.
   const s = loadS();
+  const clocks = new Map(mobs.map(m => [m.id, _ovMobElapsed(m, tab)]));
+  const nowMs = Math.max(0, ...clocks.values());
+  const split = mobs.length > 1 && nowMs - Math.min(...clocks.values()) >= SW_DIFF_MS;
+  // 시간이 같으면 막대 하나, 다르면 몹마다 하나씩 (가운데에 얇게 겹쳐 쌓는다)
+  const LANE_PX = 12;
+  const lanes = (split ? mobs : mobs.slice(0, 1)).map((m, i, arr) => ({
+    now: clocks.get(m.id),
+    chs: (split ? [m] : mobs).flatMap(x => s[`sw_ch_${x.id}`] || []),
+    y: (i - (arr.length - 1) / 2) * LANE_PX,
+  }));
   // 본문 타임라인(renderTimeline)과 동일한 제외 기준: 제외 아이템, 몬스터카드는 "타임라인에 표시"
   // 설정, 기준아이템이면서 숨김 처리된 경우 제외 — 여기서 다르게 걸러서 표시가 누락되면 안 됨
   const cardOffTl = !getSetting('card_in_timeline');
@@ -4076,7 +4241,7 @@ function buildOverlayTimelineHtml(mobs, tab, trackWidthPx) {
   // 목표 위치(TL_NOW_PCT)에 닿으면 거기 고정되어 그때부터 타임라인이 흘러간다.
   // 두 구간의 1ms당 픽셀 비율이 같아서 전환되는 순간에 튀지 않는다.
   const nowPct = Math.min(TL_NOW_PCT, 10 + TL_NOW_PCT * nowMs / TL_WINDOW_MS);
-  const pctOf = (t) => nowPct - (nowMs - t) * TL_NOW_PCT / TL_WINDOW_MS;
+  const pctOf = (t, now) => nowPct - (now - t) * TL_NOW_PCT / TL_WINDOW_MS;
   const pctToPx = (pct) => pct / 100 * trackWidthPx;
   // 동기화된 몹들은 막대(트랙/채우기/눈금/채널마커)는 하나로 합치되, 아이템 콜아웃은
   // 몹을 구분할 수 있게 1번(위) 몹은 막대 위로, 2번(아래) 몹은 뒤집어서 막대 아래로 표시
@@ -4084,6 +4249,7 @@ function buildOverlayTimelineHtml(mobs, tab, trackWidthPx) {
 
   const calloutsHtml = mobs.map((m, mobIdx) => {
     const dir = mobIdx % 2 === 0 ? 'up' : 'down';
+    const mobNow = clocks.get(m.id);
     const mobData = s[`mob_${m.id}`] || {};
     const excl = new Set(s[`excl_${m.id}`] || []);
     const tlBase = s[`tl_base_${m.id}`] || null;
@@ -4093,8 +4259,8 @@ function buildOverlayTimelineHtml(mobs, tab, trackWidthPx) {
       if (dr.id === MONSTER_CARD_ID && cardOffTl) return [];
       const times = Array.isArray(mobData[dr.id]?.times) ? mobData[dr.id].times : [];
       return times
-        .filter(t => t != null && nowMs - t >= 0 && nowMs - t <= TL_WINDOW_MS)
-        .map(t => ({ id: dr.id, name: dr.name, rate: dr.rate, pct: pctOf(t), t }));
+        .filter(t => t != null && mobNow - t >= 0 && mobNow - t <= TL_WINDOW_MS)
+        .map(t => ({ id: dr.id, name: dr.name, rate: dr.rate, pct: pctOf(t, mobNow), t }));
     }).sort((a, b) => a.pct - b.pct);
     const clusters = [];
     picks.forEach(p => {
@@ -4104,7 +4270,8 @@ function buildOverlayTimelineHtml(mobs, tab, trackWidthPx) {
     const clampPct = (v) => Math.min(Math.max(v, 1), nowPct - 1).toFixed(2);
     const calloutHtml = (p, leftPct, ckey, badgeHtml) => {
       const rar = tlRarity(p.rate);
-      const nm = p.id === MONSTER_CARD_ID ? '몬스터카드' : (p.name || '');
+      const pm = Math.floor(p.t / 60000);
+      const nm = `${p.id === MONSTER_CARD_ID ? '몬스터카드' : (p.name || '')} · ${pm >= 60 ? `${Math.floor(pm / 60)}시간 ` : ''}${pm % 60}분`;
       const arrowStyle = dir === 'up' ? `border-top-color:${rar.color}` : `border-bottom-color:${rar.color}`;
       return `<div class="ov-tl-callout ${dir}" data-ckey="${escHtml(ckey)}" style="left:${leftPct}%">
         <div class="ov-tl-callout-inner">
@@ -4139,34 +4306,35 @@ function buildOverlayTimelineHtml(mobs, tab, trackWidthPx) {
     }).join('');
   }).join('');
 
-  // 채널변경 마커(모든 몹 합산, 같은 시각에 겹치면 자연히 한 곳에 겹쳐 보임)
-  const chHtml = mobs.flatMap(m => s[`sw_ch_${m.id}`] || [])
-    .filter(ms => nowMs - ms >= 0 && nowMs - ms <= TL_WINDOW_MS)
-    .map(ms => `<div class="ov-tl-ch" style="left:${pctOf(ms).toFixed(2)}%"></div>`).join('');
-
-  // 30분 주기 눈금 + 시간 라벨(예: 1h30m) — 사냥 시작 기준 절대 경과시간
-  let tickHtml = '';
-  // 사냥 시작(0) 이전은 존재하지 않는 시간이므로 눈금을 그리지 않는다
-  const firstTick = Math.max(0, Math.ceil((nowMs - TL_WINDOW_MS) / TL_TICK_MS) * TL_TICK_MS);
-  for (let tms = firstTick; tms <= nowMs; tms += TL_TICK_MS) {
-    const x = pctOf(tms).toFixed(2);
-    const lh = Math.floor(tms / 3600000), lm = Math.floor((tms % 3600000) / 60000);
-    tickHtml += `<div class="ov-tl-tick" style="left:${x}%"></div>` +
-      `<div class="ov-tl-tick-label" style="left:${x}%">${lh}h${String(lm).padStart(2,'0')}m</div>`;
-  }
-
-  // 지나온 시간(왼쪽) 색상 — 본문 타임라인과 동일하게 절대 경과시간 기준 그라데이션
-  const fillGrad = `linear-gradient(90deg,${tlColor(Math.max(0, nowMs - TL_WINDOW_MS))},${tlColor(nowMs)})`;
-  // 경과 시간이 표시 범위보다 짧으면 왼쪽의 '아직 없는 시간'까지 색이 칠해지므로,
-  // 사냥 시작 지점(0초)부터 채우기 시작한다
-  const fillStartPct = Math.max(0, Math.min(nowPct, pctOf(0)));
+  const lanesHtml = lanes.map(({ now, chs, y }) => {
+    const top = `top:calc(50% + ${y}px)`;
+    // 채널변경 마커 — 같이 누른 채널변경은 두 막대의 같은 위치에 놓여 한 줄로 보인다
+    const chHtml = chs
+      .filter(ms => now - ms >= 0 && now - ms <= TL_WINDOW_MS)
+      .map(ms => `<div class="ov-tl-ch" style="left:${pctOf(ms, now).toFixed(2)}%;${top}"></div>`).join('');
+    // 30분 주기 눈금 + 시간 라벨(예: 1h30m) — 그 몹의 누적 사냥 시간 기준
+    let tickHtml = '';
+    // 사냥 시작(0) 이전은 존재하지 않는 시간이므로 눈금을 그리지 않는다
+    const firstTick = Math.max(0, Math.ceil((now - TL_WINDOW_MS) / TL_TICK_MS) * TL_TICK_MS);
+    for (let tms = firstTick; tms <= now; tms += TL_TICK_MS) {
+      const x = pctOf(tms, now).toFixed(2);
+      const lh = Math.floor(tms / 3600000), lm = Math.floor((tms % 3600000) / 60000);
+      tickHtml += `<div class="ov-tl-tick" style="left:${x}%;${top}"></div>` +
+        `<div class="ov-tl-tick-label" style="left:${x}%;${split ? top : ''}">${lh}h${String(lm).padStart(2,'0')}m</div>`;
+    }
+    // 지나온 시간(왼쪽) 색상 — 본문 타임라인과 동일하게 절대 경과시간 기준 그라데이션
+    const fillGrad = `linear-gradient(90deg,${tlColor(Math.max(0, now - TL_WINDOW_MS))},${tlColor(now)})`;
+    // 경과 시간이 표시 범위보다 짧으면 왼쪽의 '아직 없는 시간'까지 색이 칠해지므로,
+    // 사냥 시작 지점(0초)부터 채우기 시작한다
+    const fillStartPct = Math.max(0, Math.min(nowPct, pctOf(0, now)));
+    return `<div class="ov-tl-track" style="${top}"><div class="ov-tl-fill" style="left:${fillStartPct.toFixed(2)}%;width:${Math.max(0, nowPct - fillStartPct).toFixed(2)}%;background:${fillGrad}"></div></div>${tickHtml}${chHtml}`;
+  }).join('');
 
   const _winLabel = (TL_WINDOW_MS / 3600000).toFixed(TL_WINDOW_MS % 3600000 ? 1 : 0);
-  return `<div class="ov-tl-row" title="${escHtml(mobs.map(m => m.name).join(' / '))} — 최근 ${_winLabel}시간 (창을 넓히면 더 길게)">
+  return `<div class="ov-tl-row${split ? ' split' : ''}" title="${escHtml(mobs.map(m => m.name).join(' / '))} — 최근 ${_winLabel}시간 (창을 넓히면 더 길게)">
     <div class="ov-tl-icons">${iconsHtml}</div>
-    <div class="ov-tl-track-wrap">
-      <div class="ov-tl-track"><div class="ov-tl-fill" style="left:${fillStartPct.toFixed(2)}%;width:${Math.max(0, nowPct - fillStartPct).toFixed(2)}%;background:${fillGrad}"></div></div>
-      ${tickHtml}${chHtml}
+    <div class="ov-tl-track-wrap" style="--lane:${(lanes.length - 1) * LANE_PX / 2}px">
+      ${lanesHtml}
       <span class="ov-tl-now" style="left:${nowPct.toFixed(2)}%"></span>
       ${calloutsHtml}
     </div>
@@ -4531,6 +4699,8 @@ function swTickPanel(panel, tab) {
   const el = panel?.querySelector('.sw-display');
   if (el) el.textContent = fmtTime(swElapsed(tab));
   updateRewardBadge(panel, tab);
+  const _matchSec = Math.floor(swElapsed(tab) / 1000);
+  if (tab._matchSec !== _matchSec) { tab._matchSec = _matchSec; updateMatchBtns(); }
   // 채널 경과 업데이트
   const chEl = panel?.querySelector('.sw-ch-elapsed');
   if (chEl) {
@@ -5393,6 +5563,7 @@ function buildTabPanel(tab) {
         </div>
         <div style="text-align:center;margin-top:6px;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap">
           <button class="sw-sync" onclick="swSyncToggle(event)">🔗 동기화</button>
+          <button class="sw-match" style="display:none" onclick="swMatchTime()" title="실수로 동기화가 풀려 시간이 틀어졌을 때 사용 (다른 곳에서 한 몹만 더 캔 경우에는 하지 마세요)">⏱ 시간 맞추기</button>
           <button class="sw-overlay" onclick="openOverlay()" title="오버레이 창 (항상 위·게임 위에 띄우기)">오버레이 ↗</button>
           <button class="sw-btn sw-reset" onclick="swReset(event)">↺ 리셋</button>
         </div>
@@ -9313,7 +9484,7 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 </div>
 
-<div id="ver-label" style="position:fixed;bottom:10px;right:12px;font-size:.6rem;color:rgba(140,148,158,.55);cursor:default;user-select:none;letter-spacing:.03em;z-index:9500;">똘레로_2.010.0</div>
+<div id="ver-label" style="position:fixed;bottom:10px;right:12px;font-size:.6rem;color:rgba(140,148,158,.55);cursor:default;user-select:none;letter-spacing:.03em;z-index:9500;">똘레로_2.011.0</div>
 
 <!-- 확률 계산기 모달 -->
 <!-- 운 계산기 모달 -->
@@ -9909,7 +10080,8 @@ function onSettingChange(key, val) {
     if (_pipWin && !_pipWin.closed) {
       _pipWin.document.body.classList.toggle('small', !!getSetting('ov_small'));
       _overlayTick();
-      _ovFitKeepW = false;
+      if (key === 'ov_tl_expand') return; // 창 크기와 무관
+      _ovFitW = null;
       _ovFitTicks = 6;
     }
   } else if (key === 'show_card') {
@@ -10072,6 +10244,19 @@ function _renderTlModalRows(mob, tab) {
 // 패치노트
 // ══════════════════════════════════════════
 const PATCH_NOTES = [
+  {
+    ver: '2.011.0', date: '26.12.23',
+    feat: [
+      '동기화한 두 몹의 시간이 다르면 오버레이 타임라인 막대를 몹별로 나눠 각자의 누적 시간으로 표시',
+      '시간 맞추기 버튼 추가 — 실수로 동기화가 풀려 시간이 틀어졌을 때 스톱워치와 기록을 긴 쪽에 맞춤',
+      '오버레이 우상단에 마우스를 올리면 펼치기 / 크기 / 테마 버튼 표시',
+      '아이템 트레이 — 안 먹은 아이템은 어둡게, 동기화한 몹들이 한 줄에 다 들어가면 나란히 표시',
+      '오버레이 타임라인 아이템에 마우스를 올리면 획득 시간 표시',
+    ],
+    fix: [
+      '동기화한 몹의 시간이 다를 때 채널변경이 두 군데로 보이거나 일부 아이템이 오버레이 타임라인에 안 뜨던 문제 수정',
+    ],
+  },
   {
     ver: '2.010.0', date: '26.12.22',
     feat: [
