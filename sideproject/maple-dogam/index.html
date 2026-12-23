@@ -1176,9 +1176,6 @@
     .mbook-sort-btn:hover { background:var(--bg-tab); }
     .mbook-sort-btn.active { background:var(--acc-s); color:var(--gold); font-weight:700; }
     /* 차트 제목의 켜고 끄는 글자 버튼 */
-    .mbook-kills-toggle, .mbook-chart-note-toggle { font-family:inherit; font-size:12px; font-weight:600; line-height:1.5; border:0; background:none; padding:0; cursor:pointer; color:var(--gold); text-decoration:underline; text-underline-offset:3px; }
-    .mbook-kills-toggle { margin-left:4px; }
-    .mbook-chart-note-toggle:not(.on) { color:var(--gray); text-decoration:line-through; }
     /* 몹 격자 */
     .mbook-mob-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(84px,1fr)); gap:8px; }
     .mbook-mob { position:relative; min-width:0; padding:10px 6px 8px; border:1px solid var(--border); border-radius:10px; background:var(--panel); cursor:pointer; text-align:center; transition:border-color .12s; }
@@ -1223,11 +1220,16 @@
     .mbook-cmp-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; }
     .mbook-cmp-panel { border:1px solid var(--border); border-radius:10px; padding:14px; }
     .mbook-cmp-panel-title { font-size:13px; font-weight:700; color:var(--dark); margin-bottom:8px; }
+    .help-tip { position:relative; display:inline-grid; place-items:center; width:16px; height:16px; margin-left:5px; padding:0; border:1px solid var(--border); border-radius:50%; background:none; color:var(--gray); font-family:inherit; font-size:10px; font-weight:700; line-height:1; vertical-align:1px; cursor:help; }
+    .help-tip:is(:hover,:focus) { border-color:var(--gold); color:var(--gold); outline:none; }
+    .help-tip:is(:hover,:focus)::after { content:attr(data-tip); position:absolute; bottom:calc(100% + 8px); left:-72px; z-index:60; width:250px; box-sizing:border-box; padding:10px 12px; border-radius:8px; background:#1a1d22; color:#f0f2f5; border:1px solid #3a4049; box-shadow:0 8px 24px rgba(0,0,0,.35); font-size:12px; font-weight:400; line-height:1.6; text-align:left; white-space:normal; word-break:keep-all; pointer-events:none; }
     .mbook-cmp-row { display:flex; align-items:center; gap:8px; margin:6px 0; }
     .mbook-cmp-icon { width:22px; height:22px; object-fit:contain; image-rendering:pixelated; flex:none; }
     .mbook-cmp-track { flex:1; height:8px; background:var(--bg-tab); border-radius:4px; overflow:hidden; position:relative; }
     .mbook-cmp-fill { height:100%; border-radius:4px; min-width:3px; }
-    .mbook-cmp-ref { position:absolute; inset:0 auto 0 0; border-left:1.5px dashed var(--gray); z-index:1; }
+    .mbook-cmp-ref { position:absolute; inset:0 auto 0 50%; width:2px; transform:translateX(-50%); background:var(--dark); }
+    .mbook-cmp-scale { display:grid; grid-template-columns:1fr auto 1fr; margin:2px 60px 0 30px; font-size:11px; color:var(--gray); } .mbook-cmp-scale span:last-child { text-align:right; }
+    .grade { display:inline-block; min-width:30px; box-sizing:border-box; padding:0 8px; border-radius:6px; background:color-mix(in srgb,var(--gc) 24%,var(--panel)); color:color-mix(in srgb,var(--gc) 50%,var(--dark)); font-size:12px; font-weight:700; line-height:20px; text-align:center; }
     .mbook-cmp-val { flex:none; min-width:52px; font-size:12px; font-weight:600; color:var(--dark); text-align:right; font-variant-numeric:tabular-nums; }
     /* 선택한 몹 상세 */
     .mbook-right-title { display:flex; align-items:center; gap:12px; font-size:18px; font-weight:700; letter-spacing:-.01em; color:var(--dark); margin-bottom:14px; }
@@ -7197,10 +7199,7 @@ function renderTrophyGrid() {
 // ═══ 몬스터북 (완료 도감작을 펼친 책으로) ═══
 let _mbookSel = null, _mbookTab = 'info', _mbookPage = 'hunt', _mbookNoteData = null;
 let _mbookStatSel = new Set();
-let _mbookKillsMode = 'actual'; // 'actual' = 기준아이템 실제 획득시각 반영, 'linear' = 등속 가정 직선
-let _mbookShowKillsLine = true;    // 굵은 점선(추정 마릿수, 오른쪽 축) 오버레이 표시 여부
-let _mbookShowExpectedLine = true; // 가는 점선(기대 획득량, 왼쪽 축) 오버레이 표시 여부
-let _mbookStatsChartMode = 'rate'; // 통계 페이지 라인차트 토글 — 'rate' = 달성률(%), 'count' = 아이템 개수
+let _mbookStatsChartMode = 'count'; // 통계 페이지 라인차트 토글 — 'rate' = 달성률(%), 'count' = 아이템 개수
 let _mbookChartHlIdx = null; // 범례 hover/click으로 강조 중인 시리즈 인덱스 (null = 전체 표시)
 const MBOOK_CHART_PALETTE = ['#c0453f', '#c99b2e', '#3f7fc9', '#7a4fc9', '#2f9e6e', '#d06b62', '#4f9c98', '#9275a6'];
 
@@ -7423,20 +7422,8 @@ function mbookToggleStatSel(mobId) {
   renderMbookList();
   renderMbookRight();
 }
-function mbookToggleKillsMode() {
-  _mbookKillsMode = _mbookKillsMode === 'actual' ? 'linear' : 'actual';
-  renderMbookRight();
-}
 function mbookToggleStatsChartMode() {
   _mbookStatsChartMode = _mbookStatsChartMode === 'rate' ? 'count' : 'rate';
-  renderMbookRight();
-}
-function mbookToggleShowKillsLine() {
-  _mbookShowKillsLine = !_mbookShowKillsLine;
-  renderMbookRight();
-}
-function mbookToggleShowExpectedLine() {
-  _mbookShowExpectedLine = !_mbookShowExpectedLine;
   renderMbookRight();
 }
 const MBOOK_LEAF_MSGS = [
@@ -7475,7 +7462,7 @@ function mbookLeafClick(e) {
 // 라벨‥값 세로 목록 공용 빌더 (책 목차식 점선 리더)
 function mbookStatListHtml(rows, size) {
   return `<div class="mbook-stat-list${size ? ' ' + size : ''}">` +
-    rows.map(([label, val]) => `<div class="mbook-stat-list-row"><span class="msl-label">${label}</span><span class="msl-dots"></span><span class="msl-val">${val}</span></div>`).join('') +
+    rows.map(([label, val, help]) => `<div class="mbook-stat-list-row"><span class="msl-label">${label}${helpTip(help)}</span><span class="msl-dots"></span><span class="msl-val">${val}</span></div>`).join('') +
     `</div>`;
 }
 function renderMbookRight() {
@@ -7632,12 +7619,12 @@ function mbookInfoHtml(c, drops, mobData, store, isGyubok) {
   const exp = activeRates.length ? `${_calcExpectedAll(activeRates).toLocaleString('ko-KR')}마리` : '-';
   const animBase = `https://maplestory.io/api/kms/284/mob/${c.mobId}/render`;
   const level = c.level || store[`mob_${c.mobId}_meta`]?.level || 0;
-  const difficulty = mbookDifficultyGrade(c, drops, mobData, kills)?.grade || '-';
+  const difficulty = mbookDifficultyGrade(c, drops, mobData, kills)?.grade;
   const bigRows = [
     ['레벨', level ? `Lv.${level}` : '-'],
     ['소요 시간', timeStr],
     ['사냥 마릿수', kills ? `${kills.toLocaleString()}마리` : '-'],
-    ['수집 난이도', difficulty],
+    ['수집 난이도', gradeBadge(difficulty), 'diff'],
   ];
   const dateLabel = c.date ? c.date.replace(/-/g, '.') : '-';
   const tlExcludeId = _mbookTlBaseExcludeId(c, store, !!isGyubok);
@@ -7647,7 +7634,7 @@ function mbookInfoHtml(c, drops, mobData, store, isGyubok) {
     : '-';
   const smallRows = [
     ['마지막 아이템', lastItemLabel],
-    ['운 지수', luckLabel],
+    ['운 지수', luckLabel, 'luckDiff'],
     ['도감 완료 기댓값', exp],
     ['완료 날짜', dateLabel],
   ];
@@ -7755,10 +7742,7 @@ function mbookChartSeries(c, store, mode, respectHiddenBase) {
     const pts = [[0, 0]];
     allPicks.forEach(t => { pts.push([t, cum]); cum += 1; pts.push([t, cum]); });
     pts.push([c.elapsed, cum]);
-    // 추정 잡은 마릿수 × (기준 아이템 제외 전체 아이템 확률 합) — "평균 운이었다면 이 시점까지 이만큼
-    // 나왔을 개수" 기대값 곡선을 그리기 위한 계수. 실제 아이템 개수(cum)와 같은 왼쪽 축을 씀.
-    const expRate = qualifying.reduce((s, d) => s + parseFloat(d.rate) / 100, 0) || 0;
-    return { pts, maxY: cum, elapsed: c.elapsed, markerAt, expRate };
+    return { pts, maxY: cum, elapsed: c.elapsed, markerAt };
   }
 }
 // 마릿수 추정 기준 아이템의 실제 획득 시각(times)마다 꺾이는 사냥 마릿수 곡선
@@ -7830,16 +7814,16 @@ function mbookChartHtml(completed, store, mode) {
   }).filter(Boolean);
   if (!series.length) return '<div class="mbook-empty">표시할 데이터가 없습니다</div>';
 
-  // 오른쪽 축(마릿수)은 그 오버레이가 실제로 켜져 있을 때만 자리를 차지 — 꺼놓으면 왼쪽 그래프가 더 넓게 씀
-  const showKillsAxis = showKills && _mbookShowKillsLine;
   const maxX = Math.max(...series.map(s => s.elapsed), 1);
-  // 기대 획득량(추정 마릿수 × 확률) 곡선도 같은 왼쪽 축을 쓰므로, 켜져 있을 때만
-  // 그 곡선의 최고점(= kills × expRate)도 축 범위 계산에 포함시켜야 위쪽이 안 잘림
-  const _expPeaks = (showKills && _mbookShowExpectedLine) ? series.map(s => (s.kills || 0) * (s.expRate || 0)) : [];
-  const maxY = mode === 'rate' ? 100 : Math.max(...series.map(s => s.maxY), ..._expPeaks, 1);
-  const _y2Peaks = series.flatMap(s => [s.kills || 0, ...((s.killsPts || []).map(p => p[1]))]);
-  const maxY2 = showKillsAxis ? Math.max(..._y2Peaks, 1) : 0;
-  const W = 560, H = 240, PAD_L = 38, PAD_B = 24, PAD_T = 10, PAD_R = showKillsAxis ? 34 : 10;
+  // 눈금이 딱 떨어지는 수가 되도록 축 끝을 올림 — 왼쪽(개수)과 오른쪽(마릿수)은 같은 가로줄을 나눠 쓴다
+  const niceStep = v => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 2.5, 5, 10].find(m => m * p >= v - 1e-9) * p; };
+  const rawY = Math.max(...series.map(s => s.maxY), 1);
+  const stepY = mode === 'rate' ? 25 : Math.max(1, Math.ceil(niceStep(rawY / 5)));
+  const rows = mode === 'rate' ? 4 : Math.ceil(rawY / stepY);
+  const maxY = stepY * rows;
+  const stepY2 = showKills ? Math.max(1, Math.ceil(niceStep(Math.max(...series.flatMap(s => [s.kills || 0, ...(s.killsPts || []).map(p => p[1])]), 1) / rows))) : 0;
+  const maxY2 = stepY2 * rows;
+  const W = 560, H = 240, PAD_L = 38, PAD_B = 24, PAD_T = 10, PAD_R = showKills ? Math.max(34, 12 + maxY2.toLocaleString().length * 5) : 10;
   const plotW = W - PAD_L - PAD_R, plotH = H - PAD_T - PAD_B;
   const xScale = x => PAD_L + (x / maxX) * plotW;
   const yScale = y => PAD_T + plotH - (y / maxY) * plotH;
@@ -7850,65 +7834,44 @@ function mbookChartHtml(completed, store, mode) {
     // 완료 여부와 상관없이 실제 도달한 지점(마지막 데이터)에서 선을 끊음 — 완료 후 끝까지 평평하게 늘리지 않음
     const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${xScale(p[0]).toFixed(1)},${yScale(p[1]).toFixed(1)}`).join(' ');
     const markerX = xScale(s.markerAt).toFixed(1);
-    const marker = `<line x1="${markerX}" y1="${PAD_T}" x2="${markerX}" y2="${(PAD_T + plotH).toFixed(1)}" stroke="${s.color}" stroke-width="1.3" stroke-dasharray="4 3" opacity=".7"/>`;
-    let killsLine = '', expectedLine = '';
-    // 마릿수/기대획득량 곡선은 둘 다 같은 kpts(마릿수 시계열)에서 파생되므로,
-    // 둘 중 하나라도 켜져 있으면 한 번만 계산해서 공유
-    if (showKills && s.kills > 0 && (_mbookShowKillsLine || _mbookShowExpectedLine)) {
-      // 기준 아이템의 실제 획득 시각마다 꺾이는 곡선, 토글 시 등속 가정 직선으로도 볼 수 있음
-      const useActual = _mbookKillsMode === 'actual' && s.killsPts && s.killsPts.length;
-      const kpts = useActual ? s.killsPts.slice() : [[0, 0], [s.elapsed, s.kills]];
+    const marker = `<line x1="${markerX}" y1="${PAD_T}" x2="${markerX}" y2="${(PAD_T + plotH).toFixed(1)}" stroke="${s.color}" stroke-width="1" opacity=".45"/>`;
+    let killsLine = '';
+    if (showKills && s.kills > 0) {
+      // 기준 아이템의 실제 획득 시각마다 꺾이는 곡선 (획득 시각이 없는 예전 기록만 직선)
+      const kpts = s.killsPts?.length ? s.killsPts.slice() : [[0, 0], [s.elapsed, s.kills]];
       if (kpts[kpts.length - 1][0] < s.elapsed) kpts.push([s.elapsed, kpts[kpts.length - 1][1]]);
-      if (_mbookShowKillsLine) {
-        const kd = kpts.map((p, i) => `${i === 0 ? 'M' : 'L'}${xScale(p[0]).toFixed(1)},${yScale2(p[1]).toFixed(1)}`).join(' ');
-        killsLine = `<path d="${kd}" fill="none" stroke="${s.color}" stroke-width="1.3" stroke-dasharray="2 3" opacity=".55"/>`;
-      }
-      // 기대 획득량 = 같은 마릿수 곡선 × (기준 아이템 제외 전체 확률 합) — 왼쪽 축(실제 개수와 동일 단위)
-      if (_mbookShowExpectedLine && s.expRate > 0) {
-        const ed = kpts.map((p, i) => `${i === 0 ? 'M' : 'L'}${xScale(p[0]).toFixed(1)},${yScale(p[1] * s.expRate).toFixed(1)}`).join(' ');
-        expectedLine = `<path d="${ed}" fill="none" stroke="${s.color}" stroke-width="1.3" stroke-dasharray="1 2.5" opacity=".8"/>`;
-      }
+      const kd = kpts.map((p, i) => `${i === 0 ? 'M' : 'L'}${xScale(p[0]).toFixed(1)},${yScale2(p[1]).toFixed(1)}`).join(' ');
+      killsLine = `<path d="${kd}" fill="none" stroke="${s.color}" stroke-width="1.4" stroke-dasharray="4 3" opacity=".7"/>`;
     }
     // 범례 hover/click 시 이 시리즈만 강조할 수 있도록 그룹으로 묶고 인덱스를 표시
-    return `<g class="mbook-series-g" data-idx="${i}"><path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>${marker}${killsLine}${expectedLine}</g>`;
+    return `<g class="mbook-series-g" data-idx="${i}"><path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>${marker}${killsLine}</g>`;
   }).join('');
 
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map(f => {
-    const val = maxY * f;
+  const yTicks = Array.from({ length: rows + 1 }, (_, i) => {
+    const val = stepY * i;
     const y = yScale(val).toFixed(1);
     const label = mode === 'rate' ? `${Math.round(val)}%` : Math.round(val).toLocaleString();
     return `<line x1="${PAD_L}" y1="${y}" x2="${W - PAD_R}" y2="${y}" stroke="rgba(120,95,55,.15)"/>
       <text x="${PAD_L - 5}" y="${(+y + 3).toFixed(1)}" font-size="9" text-anchor="end" fill="var(--book-ink)">${label}</text>`;
   }).join('');
 
-  const y2Ticks = showKillsAxis ? [0, 0.25, 0.5, 0.75, 1].map(f => {
-    const val = maxY2 * f;
+  const y2Ticks = showKills ? Array.from({ length: rows + 1 }, (_, i) => {
+    const val = stepY2 * i;
     const y = yScale2(val).toFixed(1);
     return `<text x="${W - PAD_R + 5}" y="${(+y + 3).toFixed(1)}" font-size="9" text-anchor="start" fill="var(--book-ink)">${Math.round(val).toLocaleString()}</text>`;
   }).join('') : '';
 
   const maxHours = maxX / 3600000;
-  const xTicks = Array.from({ length: 6 }, (_, i) => {
-    const hrs = maxHours * i / 5;
-    const x = xScale(hrs * 3600000).toFixed(1);
-    return `<text x="${x}" y="${H - PAD_B + 14}" font-size="9" text-anchor="middle" fill="var(--book-ink)">${Math.round(hrs)}h</text>`;
+  const stepH = [.25, .5, 1, 2, 5, 10, 20, 50, 100, 200].find(v => maxHours / v <= 8) || Math.ceil(maxHours / 8);
+  const xTicks = Array.from({ length: Math.floor(maxHours / stepH + 1e-6) + 1 }, (_, i) => {
+    const hrs = i * stepH;
+    return `<text x="${xScale(hrs * 3600000).toFixed(1)}" y="${H - PAD_B + 14}" font-size="9" text-anchor="middle" fill="var(--book-ink)">${hrs ? hrs + '시간' : '0'}</text>`;
   }).join('');
 
   const legend = series.map((s, i) => `<span class="mbook-chart-legend-item" data-idx="${i}"
       onmouseenter="mbookChartLegendEnter(event,${i})" onmouseleave="mbookChartLegendLeave(event)" onclick="mbookChartLegendClick(event,${i})">
       <span class="mbook-chart-legend-dot" style="background:${s.color}"></span>${escHtml(s.name)}</span>`).join('');
-  const killsModeLabel = _mbookKillsMode === 'actual' ? '실제 획득시각 반영' : '등속 가정 직선';
-  // 오버레이 두 개(마릿수/기대획득량) 켜고 끄는 토글 — 새 버튼 줄을 따로 안 만들고, 그 오버레이를
-  // 설명하던 문구 자체를 클릭 가능하게 만들어서 "이게 뭔지 설명 + 켜고 끄기"를 한 자리에서 처리.
-  // 몹을 여러 개 겹쳐 놓으면 선이 3배로 늘어나 복잡해지길래(실선/마릿수/기대획득량), 필요할 때만 켜라고 추가함.
-  const killsToggleClass = 'mbook-chart-note-toggle' + (_mbookShowKillsLine ? ' on' : '');
-  const expToggleClass = 'mbook-chart-note-toggle' + (_mbookShowExpectedLine ? ' on' : '');
-  const killsModeBtn = _mbookShowKillsLine
-    ? ` (<button class="mbook-kills-toggle" onclick="mbookToggleKillsMode()">${killsModeLabel}</button>)` : '';
-  const killsNote = showKills ? `<div class="mbook-chart-note">실선: 아이템 개수(왼쪽 축)
-    · <button class="${killsToggleClass}" onclick="mbookToggleShowKillsLine()" title="켜기/끄기">굵은 점선: 추정 사냥 마릿수(오른쪽 축)</button>${killsModeBtn}
-    · <button class="${expToggleClass}" onclick="mbookToggleShowExpectedLine()" title="켜기/끄기">가는 점선: 기대 획득량(왼쪽 축, 평균 운 기준선)</button>
-  </div>` : '';
+  const killsNote = showKills ? '<div class="mbook-chart-note">실선: 아이템 개수(왼쪽) · 점선: 잡은 마릿수(오른쪽, 추정)</div>' : '';
 
   // 그래프에 마우스 올리면 그 시점의 시간/아이템 개수/추정 마릿수를 보여주는 호버 툴팁용 컨텍스트 저장
   _mbookChartCtxByMode[mode] = { series, mode, showKills, maxX, PAD_L, plotW, W };
@@ -7986,13 +7949,30 @@ function _mbookCmpMetrics(entry) {
 }
 // 기대 획득량 = 제외 안 한 아이템들의 확률 합 × 사냥 마릿수 — "평균 운이었다면 이만큼 나왔을 개수".
 // 운 지수는 그 기대치 대비 실제 획득량 비율(100% = 딱 평균, 그 이상이면 운이 좋았던 것).
+const STAT_HELP = {
+  expected: '평균적인 운이었다면 나왔을 아이템 개수예요. 아이템마다 확률 × 잡은 마릿수(추정)를 구해 모두 더해요. 기타·제외한 아이템과 마릿수 계산 기준 아이템은 빼요.',
+  luck: '기대 획득량과 비교해 실제로 얼마나 먹었는지예요. 100%면 딱 평균, 200%면 평균의 2배, 50%면 절반이에요. 막대는 가운데가 평균이고, 운이 좋으면 오른쪽, 나쁘면 왼쪽으로 뻗어요.',
+  luckDiff: '실제로 먹은 개수와 기대 획득량(평균 운이었다면 나왔을 개수)을 비교한 값이에요. 0%면 딱 평균, +면 운이 좋았고 −면 나빴던 거예요.',
+  diff: '얼마나 힘든 도감작이었는지예요. F가 가장 쉽고 D·C·B·A·S·S+·S++로 갈수록 어려워요. 전체 소요 시간 60%, 마지막 아이템들을 기다린 시간 20%, 시간당 잡은 마릿수(적을수록 어려움) 20%로 계산해요.',
+};
+// 글자 옆 물음표 — 마우스를 올리거나 (폰에서는) 누르면 설명이 뜸
+function helpTip(key) {
+  return key ? `<button type="button" class="help-tip" aria-label="${STAT_HELP[key]}" data-tip="${STAT_HELP[key]}" onclick="event.stopPropagation()">?</button>` : '';
+}
+const GRADE_COLOR = { 'F':'#8a93a0', 'D':'#5b93bf', 'C':'#4f9c98', 'B':'#4a9f5c', 'A':'#dbb93a', 'S':'#e08a3c', 'S+':'#cf5650', 'S++':'#a45fc4' };
+function gradeBadge(g) { return GRADE_COLOR[g] ? `<span class="grade" style="--gc:${GRADE_COLOR[g]}">${g}</span>` : '-'; }
+// 운 지수 막대 — 가운데가 평균(100%). 2배와 절반이 같은 길이가 되도록 로그로 재고, 4배/4분의 1에서 끝까지 찬다
+function _luckBar(v, color) {
+  const w = v > 0 ? Math.max(-1, Math.min(1, Math.log2(v / 100) / 2)) * 50 : -50;
+  return `<div class="mbook-cmp-fill" style="position:absolute;top:0;left:${(w < 0 ? 50 + w : 50).toFixed(1)}%;width:${Math.abs(w).toFixed(1)}%;background:${color}"></div>`;
+}
 const MBOOK_CMP_METRICS = [
   { key: 'elapsed',       label: '소요 시간',      fmt: v => fmtHuntDur(v) },
   { key: 'kills',         label: '사냥 마릿수',    fmt: v => `${Math.round(v).toLocaleString()}마리` },
+  { key: 'luckPct',       label: '운 지수',        help: 'luck', fmt: v => `${Math.round(v)}%`, center: true },
+  { key: 'expectedCount', label: '기대 획득량',    help: 'expected', fmt: v => `${Math.round(v).toLocaleString()}개` },
   { key: 'itemCount',     label: '획득 아이템 수', fmt: v => `${Math.round(v).toLocaleString()}개` },
-  { key: 'expectedCount', label: '기대 획득량',    fmt: v => `${Math.round(v).toLocaleString()}개` },
-  { key: 'luckPct',       label: '운 지수',        fmt: v => `${Math.round(v)}%`, fixedDomain: 200, refAt: 100 },
-  { key: 'diffRatio',     label: '난이도',         fmt: (v, row) => row.diffGrade || '-', fixedDomain: 1 },
+  { key: 'diffRatio',     label: '난이도',         help: 'diff', fmt: (v, row) => gradeBadge(row.diffGrade), fixedDomain: 1 },
 ];
 function mbookCmpBarsHtml(completed, store) {
   const selMobs = Array.from(_mbookStatSel);
@@ -8006,19 +7986,18 @@ function mbookCmpBarsHtml(completed, store) {
 
   const panels = MBOOK_CMP_METRICS.map(metric => {
     const withVal = rows.map(r => ({ r, v: r.m[metric.key] })).filter(x => x.v != null);
-    if (!withVal.length) return `<div class="mbook-cmp-panel"><div class="mbook-cmp-panel-title">${metric.label}</div><div class="mbook-cmp-empty">데이터 부족</div></div>`;
+    if (!withVal.length) return `<div class="mbook-cmp-panel"><div class="mbook-cmp-panel-title">${metric.label}${helpTip(metric.help)}</div><div class="mbook-cmp-empty">데이터 부족</div></div>`;
     withVal.sort((a, b) => b.v - a.v);
     const domainMax = metric.fixedDomain || Math.max(...withVal.map(x => x.v), 1e-9);
-    const refLine = metric.refAt != null ? `<div class="mbook-cmp-ref" style="left:${(metric.refAt / domainMax * 100).toFixed(1)}%" title="평균(${metric.refAt}%)"></div>` : '';
     const bars = withVal.map(({ r, v }) => {
       const pct = Math.max(3, Math.min(100, v / domainMax * 100));
       return `<div class="mbook-cmp-row" title="${escHtml(r.name)}">
         <img class="mbook-cmp-icon" src="${mobImg(r.m.mobId)}" onerror="this.style.display='none'">
-        <div class="mbook-cmp-track">${refLine}<div class="mbook-cmp-fill" style="width:${pct}%;background:${r.color}"></div></div>
+        <div class="mbook-cmp-track">${metric.center ? _luckBar(v, r.color) + '<div class="mbook-cmp-ref"></div>' : `<div class="mbook-cmp-fill" style="width:${pct}%;background:${r.color}"></div>`}</div>
         <span class="mbook-cmp-val">${metric.fmt(v, r.m)}</span>
       </div>`;
     }).join('');
-    return `<div class="mbook-cmp-panel"><div class="mbook-cmp-panel-title">${metric.label}</div>${bars}</div>`;
+    return `<div class="mbook-cmp-panel"><div class="mbook-cmp-panel-title">${metric.label}${helpTip(metric.help)}</div>${bars}${metric.center ? '<div class="mbook-cmp-scale"><span>운 나쁨</span><span>평균</span><span>운 좋음</span></div>' : ''}</div>`;
   }).join('');
   return `<div class="mbook-cmp-grid">${panels}</div>`;
 }
@@ -8038,11 +8017,10 @@ function mbookChartHover(e) {
     let val = 0;
     for (const p of s.pts) { if (p[0] <= ms) val = p[1]; else break; }
     const valLabel = ctx.mode === 'rate' ? `${val.toFixed(1)}%` : `${Math.round(val).toLocaleString()}개`;
-    let killsLabel = '', expLabel = '';
-    if (ctx.showKills && s.kills > 0 && (_mbookShowKillsLine || _mbookShowExpectedLine)) {
+    let killsLabel = '';
+    if (ctx.showKills && s.kills > 0) {
       let kv = 0;
-      const useActual = _mbookKillsMode === 'actual' && s.killsPts && s.killsPts.length;
-      if (useActual) {
+      if (s.killsPts?.length) {
         const kp = s.killsPts;
         for (let i = 0; i < kp.length; i++) {
           if (kp[i][0] > ms) break;
@@ -8056,10 +8034,9 @@ function mbookChartHover(e) {
       } else {
         kv = s.elapsed > 0 ? (Math.min(ms, s.elapsed) / s.elapsed) * s.kills : 0;
       }
-      if (_mbookShowKillsLine) killsLabel = ` · 추정 ${Math.round(kv).toLocaleString()}마리`;
-      if (_mbookShowExpectedLine && s.expRate > 0) expLabel = ` · 기대 ${Math.round(kv * s.expRate).toLocaleString()}개`;
+      killsLabel = ` · 추정 ${Math.round(kv).toLocaleString()}마리`;
     }
-    return `<div class="mbook-chart-tooltip-row"><span class="mbook-chart-tooltip-dot" style="background:${s.color}"></span>${escHtml(s.name)}: ${valLabel}${killsLabel}${expLabel}</div>`;
+    return `<div class="mbook-chart-tooltip-row"><span class="mbook-chart-tooltip-dot" style="background:${s.color}"></span>${escHtml(s.name)}: ${valLabel}${killsLabel}</div>`;
   }).join('');
 
   const tip = wrap?.querySelector('.mbook-chart-tooltip');
@@ -8629,10 +8606,10 @@ document.addEventListener('DOMContentLoaded', () => {
   <aside class="app-side">
     <button class="app-logo" onclick="mbookLeafClick(event)"><img src="dogam-icon.png" alt="">도감작</button>
     <nav class="app-nav" id="mbook-tabs-left">
-      <button class="nav-btn" data-page="hunt" onclick="mbookSetPage('hunt')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>도감작하기</button>
-      <button class="nav-btn" data-page="0" onclick="mbookSetPage(0)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21a2 2 0 0 0 2 0h13"/></svg>몬스터북</button>
       <button class="nav-btn" data-page="records" onclick="mbookSetPage('records')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>전체 기록</button>
+      <button class="nav-btn" data-page="hunt" onclick="mbookSetPage('hunt')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>도감작하기</button>
       <button class="nav-btn" data-page="stats" onclick="mbookSetPage('stats')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>통계</button>
+      <button class="nav-btn" data-page="0" onclick="mbookSetPage(0)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21a2 2 0 0 0 2 0h13"/></svg>몬스터북</button>
       <button class="nav-btn" data-page="gyubok" onclick="mbookSetPage('gyubok')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>허규복</button>
     </nav>
     <div class="app-runs">
@@ -8645,7 +8622,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <button id="theme-toggle" onclick="toggleTheme()" title="테마 바꾸기" aria-label="테마 바꾸기">☀️</button>
     </div>
   </aside>
-  <div id="ver-label">똘레로_2.012.0</div>
+  <div id="ver-label">똘레로_2.013.0</div>
   <main class="mbook-pages is-hunt">
     <h1 class="app-title" id="app-title"></h1>
     <div class="mbook-page mbook-left">
@@ -9497,6 +9474,29 @@ function _renderTlModalRows(mob, tab) {
 // 패치노트
 // ══════════════════════════════════════════
 const PATCH_NOTES = [
+  {
+    ver: '2.013.0', date: '26.12.23',
+    feat: [
+      '화면 전체 개편 — 책 모양 프레임과 표지를 없애고, 왼쪽 메뉴와 카드로 된 넓은 화면으로 변경 (지금까지의 기록은 그대로 이어집니다)',
+      '사이트를 열면 바로 도감작 화면으로 시작, 진행 중인 도감작은 왼쪽 메뉴에서 시간·진행률을 보고 바로 전환',
+      '새 몬스터는 "+ 몬스터 추가" 화면에서 검색해서 시작',
+      '모바일 — 화면 아래에 메뉴를 두고, 아이템마다 "⋯" 버튼으로 메뉴를 열 수 있게 변경',
+      '타임라인 — 전체 시간을 가로 한 줄로 표시하고 시간이 지날수록 막대 색이 바뀜, 겹친 아이템은 뭉쳐 있다가 누르면 펼쳐짐 ("크게 보기" 가능)',
+      '나란히 보기 — 두 몬스터의 타임라인을 맨 위에서 같은 시간축으로 합쳐서 표시',
+      '오버레이 타임라인도 본문과 같은 모양으로 변경',
+      '아이템 카드 — 마우스를 올리면 − / + 버튼 표시, 숫자를 누르면 개수 직접 입력, 획득 / 미획득만 골라 보기 추가',
+      '통계 — 아이템 개수 그래프를 기본으로 하고, 기준 아이템의 실제 획득 시간으로 추정한 마릿수를 점선으로 함께 표시',
+      '통계 — 운 지수는 평균을 가운데 둔 막대로, 난이도는 색깔 뱃지로 표시. 기대 획득량·운 지수·난이도 옆 "?"에서 설명 확인',
+      '몬스터북 — 완료한 도감작을 페이지 넘김 없이 한 목록에서 표시',
+      '기록 내보내기 / 가져오기 버튼은 설정의 "내 기록 백업"으로 이동',
+      '스톱워치의 "도감작 완료 기댓값", 몬스터북 확대 설정, 여름 테마 해변 배경은 제거',
+    ],
+    fix: [
+      '나란히 보기에서 "최초만 / 전체" 버튼이 한쪽 몬스터에만 적용되던 문제 수정',
+      '아이템을 +1 하면 메모 표시가 사라지던 문제 수정',
+      '통계 그래프 시간축에 같은 시간이 두 번 표시되던 문제 수정',
+    ],
+  },
   {
     ver: '2.012.0', date: '26.12.23',
     feat: [
