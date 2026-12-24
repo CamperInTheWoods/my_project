@@ -4373,35 +4373,39 @@ function fmtHuntDur(ms) {
 }
 
 // ── 계절 그라데이션 색 ──
-//   봄=연두, 여름=청록/에메랄드, 가을=적황, 겨울=얼음 하늘색 — 계절 경계는 hue 보간으로 부드럽게
+//   날짜별 기준색 사이를 RGB로 섞음 (색상환을 따라 돌면 분홍→초록 사이 4월이 주황으로 보임)
 //   사냥 시간(level 1~4)은 명도로 표현, level 0(빈칸)은 색 없음(회색 유지)
-const HUNT_SEASONS = [
-  { doy: 15,  h: 200, s: 36 }, // 1/15  겨울 얼음 하늘색 (채도 낮게)
-  { doy: 105, h: 80,  s: 62 }, // 4/15  봄   라임·연두 (노랑끼 새싹)
-  { doy: 196, h: 170, s: 68 }, // 7/15  여름 진한 에메랄드 (청록)
-  { doy: 288, h: 30,  s: 82 }, // 10/15 가을 적황 (단풍)
-];
+const HUNT_SEASONS = [ // [월, 일, 색상, 채도, 명도 L1, 명도 L4]
+  [1, 25, 203, 48, 85, 55],  // 차가운 하늘색으로
+  [2, 14, 199, 72, 84, 52],  // 하늘색
+  [3, 1, 130, 36, 85, 60],   // 옅은 녹색
+  [3, 15, 343, 82, 91, 70],  // 벚꽃 분홍
+  [4, 3, 343, 78, 91, 71],
+  [5, 5, 100, 62, 82, 48],   // 밝은 초록
+  [7, 10, 178, 64, 78, 39],  // 청록
+  [9, 15, 46, 90, 80, 50],   // 단풍 노랑
+  [10, 15, 27, 86, 80, 51],
+  [11, 10, 6, 70, 81, 47],   // 붉은 단풍
+  [12, 25, 210, 9, 83, 60],  // 밝은 회색
+].map(([m, d, h, s, l1, l4]) => ({ doy: _doy(new Date(2025, m - 1, d)), h, s, l1, l4 }));
 function _doy(d) {
-  return Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000);
+  return Math.round((Date.UTC(2025, d.getMonth(), d.getDate()) - Date.UTC(2025, 0, 0)) / 86400000);
 }
-function _hueLerp(a, b, t) {
-  const diff = ((b - a + 540) % 360) - 180; // 색상환 최단경로
-  return (a + diff * t + 360) % 360;
+function _hslRgb(h, s, l) {
+  const a = s * Math.min(l, 100 - l) / 100;
+  return [0, 8, 4].map(n => {
+    const k = (n + h / 30) % 12;
+    return (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 2.55;
+  });
 }
 function seasonColor(date, level) {
   if (level <= 0) return null;
-  const doy = _doy(date), YL = 365, pts = HUNT_SEASONS;
-  let i0 = pts.length - 1, i1 = 0;
-  for (let i = 0; i < pts.length; i++) {
-    if (doy < pts[i].doy) { i1 = i; i0 = (i - 1 + pts.length) % pts.length; break; }
-    if (i === pts.length - 1) { i0 = pts.length - 1; i1 = 0; }
-  }
-  let span = (pts[i1].doy - pts[i0].doy + YL) % YL || YL;
-  const t = ((doy - pts[i0].doy + YL) % YL) / span;
-  const h = _hueLerp(pts[i0].h, pts[i1].h, t);
-  const s = pts[i0].s + (pts[i1].s - pts[i0].s) * t;
-  const lByLevel = [0, 80, 67, 55, 44]; // L1~L4 명도(%) — 전반적으로 밝게(진함 완화)
-  return `hsl(${Math.round(h)} ${Math.round(s)}% ${lByLevel[level]}%)`;
+  const doy = _doy(date), pts = HUNT_SEASONS;
+  const next = pts.findIndex(p => doy < p.doy); // 없으면(-1) 연말 → 다음 해 첫 기준색
+  const p1 = pts[Math.max(next, 0)], p0 = pts[(Math.max(next, 0) + pts.length - 1) % pts.length];
+  const t = ((doy - p0.doy + 365) % 365) / ((p1.doy - p0.doy + 365) % 365);
+  const [c0, c1] = [p0, p1].map(p => _hslRgb(p.h, p.s, p.l1 + (p.l4 - p.l1) * (level - 1) / 3));
+  return `rgb(${c0.map((v, i) => Math.round(v + (c1[i] - v) * t)).join(' ')})`;
 }
 
 const HUNT_WEEKS = 52;
@@ -8681,7 +8685,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <button id="theme-toggle" onclick="toggleTheme()" title="테마 바꾸기" aria-label="테마 바꾸기">☀️</button>
     </div>
   </aside>
-  <div id="ver-label">똘레로_2.015.0</div>
+  <div id="ver-label">똘레로_2.015.1</div>
   <main class="mbook-pages is-hunt">
     <h1 class="app-title" id="app-title"></h1>
     <div class="mbook-page mbook-left">
@@ -9446,6 +9450,13 @@ function _renderTlModalRows(mob, tab) {
 // 패치노트
 // ══════════════════════════════════════════
 const PATCH_NOTES = [
+  {
+    ver: '2.015.1', date: '26.12.24',
+    feat: [
+      '사냥 잔디 계절색 변경 — 3월 벚꽃 분홍, 5월 초록, 7월 청록, 9월 단풍 노랑, 11월 붉은 단풍, 12월 밝은 회색, 1~2월 하늘색',
+    ],
+    fix: [],
+  },
   {
     ver: '2.015.0', date: '26.12.24',
     feat: [
