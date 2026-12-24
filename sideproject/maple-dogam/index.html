@@ -2127,6 +2127,8 @@
 
     /* 가로 타임라인 */
     .tl-axis { position:relative; margin:0 17px; }
+    .tl-range button { padding:3px 10px; font-size:12px; } .tl-range button:disabled { opacity:.45; cursor:default; }
+    @media (max-width:760px) { .tl-section .card-head { flex-wrap:wrap; } .tl-section .end { display:contents; } .tl-section h3 { flex:1; } .tl-range { order:1; width:100%; margin-bottom:8px; } .tl-range button { flex:1; padding:6px 4px; } .tl-section:not(.panel .panel) .hint { display:none; } }
     .tl-section.panel { padding-block:14px 10px; } .tl-section .card-head { margin-bottom:2px; }
     .tl-axis .side { position:relative; height:58px; } .tl-axis .side.two { height:100px; }
     .tl-axis .st { position:absolute; bottom:12px; width:2px; height:46px; border-radius:1px; background:var(--gray); opacity:.45; transform:translateX(-50%); }
@@ -4142,9 +4144,10 @@ function buildOverlayTimelineHtml(mobs, tab, trackWidthPx) {
     const mobData = s[`mob_${m.id}`] || {};
     const excl = new Set(s[`excl_${m.id}`] || []);
     const tlBase = s[`tl_base_${m.id}`] || null;
+    const hideBase = _baseHidden(tlBase);
     const picks = (m.drops || []).flatMap(dr => {
       if (excl.has(dr.id)) return [];
-      if (tlBase?.hidden && tlBase.id === dr.id) return [];
+      if (hideBase && tlBase.id === dr.id) return [];
       if (dr.id === MONSTER_CARD_ID && cardOffTl) return [];
       const times = Array.isArray(mobData[dr.id]?.times) ? mobData[dr.id].times : [];
       return times
@@ -4588,7 +4591,7 @@ function swTickPanel(panel, tab) {
   // 매초: 시간이 눈금 끝을 넘으면 다시 그림
   if (tab._tlLastSec !== sec) {
     tab._tlLastSec = sec;
-    if (Number(panel?.querySelector('.tl-section')?.dataset.end) !== _tlAxisEnd(totalMs)) {
+    if (Number(panel?.querySelector('.tl-section')?.dataset.end) !== _tlAxis(totalMs).to) {
       renderTimeline(panel, tab.mob, tab);
       tab._tlLastMin = min;
       return;
@@ -4677,13 +4680,34 @@ function tlRowGrad(row) {
   return `linear-gradient(90deg,${tlColor(row*TL_ROW_MS)},${tlColor((row+1)*TL_ROW_MS)})`;
 }
 
-// 지나온 시간 막대 — 시간이 쌓일수록 파랑 → 빨강 → 검정 (tlColor 기준)
-function _tlFillCss(ms, end) {
-  const stops = Array.from({ length: 13 }, (_, i) => tlColor(ms * i / 12)).join();
-  return `width:${(Math.min(ms, end) / end * 100).toFixed(2)}%;background:linear-gradient(90deg,${stops})`;
+// 지나온 시간 막대 — 시간이 쌓일수록 파랑 → 빨강 → 검정 (tlColor 기준). ax = 보이는 구간 {from, to}
+function _tlFillCss(ms, ax) {
+  const to = Math.min(Math.max(ms, ax.from), ax.to);
+  const stops = Array.from({ length: 13 }, (_, i) => tlColor(ax.from + (to - ax.from) * i / 12)).join();
+  return `width:${((to - ax.from) / (ax.to - ax.from) * 100).toFixed(2)}%;background:linear-gradient(90deg,${stops})`;
 }
 // 타임라인 오른쪽 끝 — 최소 1시간, 30분 단위로 늘어남
 function _tlAxisEnd(ms) { return Math.max(3600000, Math.ceil(ms / 1800000) * 1800000); }
+// 보이는 구간 — 전체 / 최근 1시간 / 최근 10시간. 아직 그만큼 안 했으면 전체와 같음
+const TL_RANGES = [[0, '전체'], [1, '최근 1시간'], [10, '최근 10시간']];
+let _tlRange = Number(loadS().tl_range) || 0;
+function _tlAxis(ms) {
+  const span = _tlRange * 3600000;
+  if (!span || ms <= span) return { from: 0, to: _tlAxisEnd(ms) };
+  const step = _tlRange === 1 ? 300000 : 1800000; // 눈금 끝은 5분/30분 단위로 넘어감
+  const to = Math.ceil(ms / step) * step;
+  return { from: to - span, to };
+}
+function setTlRange(h) {
+  _tlRange = h;
+  const s = loadS(); s.tl_range = h; saveS(s);
+  tabs.forEach(t => { const p = t.mob && getPanelOf(t.idx); if (p) renderTimeline(p, t.mob, t); });
+}
+function _tlRangeSync(root, ms) {
+  const cur = ms > _tlRange * 3600000 ? _tlRange : 0;
+  root.querySelector('.tl-range').innerHTML = TL_RANGES.map(([h, label]) =>
+    `<button class="${h === cur ? 'on' : ''}" aria-pressed="${h === cur}" onclick="setTlRange(${h})"${h && ms <= h * 3600000 ? ` disabled title="${h}시간 넘게 사냥하면 쓸 수 있어요"` : ''}>${label}</button>`).join('');
+}
 // 폭이 바뀌면(창 크기, 탭 전환, 나란히 보기) 겹침을 다시 계산
 const _tlResize = new ResizeObserver(list => list.forEach(({ target }) => {
   if (!target.clientWidth || target.clientWidth === Number(target.dataset.w)) return;
@@ -4697,9 +4721,9 @@ function _tlItems(mob, s) {
   const store  = s[`mob_${mob.id}`] || {};
   const excl   = new Set(s[`excl_${mob.id}`] || []);
   const tlBase = s[`tl_base_${mob.id}`] || null;
-  const cardOff = !getSetting('card_in_timeline');
+  const cardOff = !getSetting('card_in_timeline'), hideBase = _baseHidden(tlBase);
   const items = [];
-  mob.drops.filter(d => !excl.has(d.id) && !(tlBase?.hidden && tlBase.id === d.id) && !(cardOff && d.id === MONSTER_CARD_ID)).forEach(d => {
+  mob.drops.filter(d => !excl.has(d.id) && !(hideBase && tlBase.id === d.id) && !(cardOff && d.id === MONSTER_CARD_ID)).forEach(d => {
     const st = store[d.id];
     if (!st || st.firstTime == null) return;
     const times = tlShowAll() && st.times?.length ? st.times : [st.firstTime];
@@ -4751,32 +4775,35 @@ function _tlPopList(mob, str) {
   });
   return [...seen.values()];
 }
-function _tlSide(mob, totalMs, end, W, down, extra = '') {
+function _tlSide(mob, totalMs, ax, W, down, extra = '') {
   const s = loadS();
-  const pct = ms => (Math.min(ms, end) / end * 100).toFixed(2);
-  const x = d => Math.min(d.firstTime, end) / end * W;
-  const groups = _tlGroup(_tlItems(mob, s), x, TL_SLOT);
+  const at = ms => (Math.min(ms, ax.to) - ax.from) / (ax.to - ax.from);
+  const pct = ms => (at(ms) * 100).toFixed(2);
+  const groups = _tlGroup(_tlItems(mob, s).filter(d => d.firstTime >= ax.from), d => at(d.firstTime) * W, TL_SLOT);
   const html = groups.map(g => {
     const left = `;left:${pct(g[0].firstTime)}%${g.lane ? ';--up:42px' : ''}`;
     const stem = g.lane ? `<i class="st" style="left:${pct(g[0].firstTime)}%"></i>` : '';
     if (g.length === 1) return stem + _tlIcon(g[0], left).replace('<span', `<span title="${escHtml(g[0].name)} · ${fmtTimeCard(g[0].firstTime)}"`);
     return stem + `<button class="pile" style="${left.slice(1)}" aria-expanded="false" data-list="${_tlPackList(g)}" data-mob="${mob.id}" onclick="tlPop(event)" title="${escHtml([...new Set(g.map(d => d.name))].join(', '))}">${_tlFaces(g).map(d => _tlIcon(d)).join('')}<b>${g.length}</b></button>`;
   }).join('');
-  const ch = (s[`sw_ch_${mob.id}`] || []).map(ms => `<i class="ch" style="left:${pct(ms)}%" title="채널변경 ${fmtTimeCard(ms)}"></i>`).join('');
-  return `<div class="side${down ? ' down' : ''}${groups.some(g => g.lane) ? ' two' : ''}"><div class="ax"><i style="${_tlFillCss(totalMs, end)}"></i></div>${html}${ch}${extra}</div>`;
+  const ch = (s[`sw_ch_${mob.id}`] || []).filter(ms => ms >= ax.from).map(ms => `<i class="ch" style="left:${pct(ms)}%" title="채널변경 ${fmtTimeCard(ms)}"></i>`).join('');
+  return `<div class="side${down ? ' down' : ''}${groups.some(g => g.lane) ? ' two' : ''}"><div class="ax"><i style="${_tlFillCss(totalMs, ax)}"></i></div>${html}${ch}${extra}</div>`;
 }
-function _tlTicks(end, W, grid) {
-  const hrs = end / 3600000;
-  const step = [.5, 1, 2, 5, 10, 20, 50, 100, 200].find(v => W / (hrs / v) >= 58) || 500;
+function _tlTicks(ax, W, grid) {
+  const from = ax.from / 3600000, hrs = (ax.to - ax.from) / 3600000, part = ax.from > 0;
+  const step = [...(part ? [1 / 6, .25] : []), .5, 1, 2, 5, 10, 20, 50, 100, 200].find(v => W / (hrs / v) >= 58) || 500;
   let html = '', lines = '';
-  for (let h = 0; h <= hrs; h += step) lines += `<i style="left:${h / hrs * 100}%"></i>`;
-  for (let h = 0; h <= hrs; h += step) html += `<span class="tk" style="left:${h / hrs * 100}%">${h ? h + '시간' : '0'}</span>`;
+  for (let k = Math.ceil(from / step - 1e-6); k * step <= from + hrs + 1e-6; k++) {
+    const h = k * step, left = (h - from) / hrs * 100;
+    lines += `<i style="left:${left}%"></i>`;
+    html += `<span class="tk" style="left:${left}%">${part ? _hm(Math.round(h * 60) * 60000) : h ? h + '시간' : '0'}</span>`;
+  }
   return `${grid ? `<div class="grid">${lines}</div>` : ''}<div class="tks">${html}</div>`;
 }
 function _tlToggleLabels(root) {
   root.querySelectorAll('.tl-toggle-btn:not([data-plain])').forEach(b => {
     b.classList.toggle('on', tlShowAll());
-    b.textContent = tlShowAll() ? '전체' : '최초만';
+    b.textContent = tlShowAll() ? '전부' : '최초만';
   });
 }
 function renderTimeline(panel, mob, tab) {
@@ -4788,11 +4815,12 @@ function renderTimeline(panel, mob, tab) {
   section.style.display = '';
   const rowsEl = section.querySelector('.tl-rows');
   const W = Math.max(200, (rowsEl.clientWidth || 900) - 34); // 양 끝 아이콘 반쪽씩 여백
-  const end = _tlAxisEnd(totalMs);
+  const ax = _tlAxis(totalMs);
   rowsEl.dataset.w = rowsEl.clientWidth;
-  section.dataset.end = end;
-  rowsEl.innerHTML = `<div class="tl-axis">${_tlSide(mob, totalMs, end, W)}${_tlTicks(end, W)}</div>`;
+  section.dataset.end = ax.to;
+  rowsEl.innerHTML = `<div class="tl-axis">${_tlSide(mob, totalMs, ax, W)}${_tlTicks(ax, W)}</div>`;
   _tlToggleLabels(panel);
+  _tlRangeSync(section, totalMs);
 }
 // 나란히 보기의 두 탭 (화면 왼쪽부터)
 function _duoTabs() { return splitBIdx < 0 ? [] : [activeTabIdx, splitBIdx].sort((a, b) => a - b).map(i => tabs[i]).filter(t => t?.mob); }
@@ -4805,11 +4833,12 @@ function renderDuoTimeline() {
   if (section.style.display) return;
   const rowsEl = section.querySelector('.tl-rows');
   const W = Math.max(200, (rowsEl.clientWidth || 900) - 46 - 34);
-  const end = _tlAxisEnd(max);
+  const ax = _tlAxis(max);
   rowsEl.dataset.w = rowsEl.clientWidth;
-  const side = (t, down) => _tlSide(t.mob, swElapsed(t), end, W, down, `<button class="duo-mob" onclick="openTlModal({target:getPanelOf(${t.idx})})" title="${escHtml(t.mob.name)} 타임라인 크게 보기"><img src="${t.mob.img || mobImg(t.mob.id)}" alt="${escHtml(t.mob.name)}" onerror="imgRetry(this)"></button>`);
-  rowsEl.innerHTML = `<div class="tl-axis duo">${side(duo[0])}${side(duo[1], true)}${_tlTicks(end, W, true)}</div>`;
+  const side = (t, down) => _tlSide(t.mob, swElapsed(t), ax, W, down, `<button class="duo-mob" onclick="openTlModal({target:getPanelOf(${t.idx})})" title="${escHtml(t.mob.name)} 타임라인 크게 보기"><img src="${t.mob.img || mobImg(t.mob.id)}" alt="${escHtml(t.mob.name)}" onerror="imgRetry(this)"></button>`);
+  rowsEl.innerHTML = `<div class="tl-axis duo">${side(duo[0])}${side(duo[1], true)}${_tlTicks(ax, W, true)}</div>`;
   _tlToggleLabels(section);
+  _tlRangeSync(section, max);
 }
 
 // 더미를 누르면 안에 있던 아이템이 튀어나옴
@@ -4850,12 +4879,13 @@ function tlPop(e) {
 function deleteChannelEntry(btn) {
   const entry = btn.closest('.sw-log-entry');
   const ms = Number(entry.dataset.chMs);
-  if (activeMob) {
+  const { tab, panel } = _tabFromEvent({ target: btn });
+  if (tab?.mob) {
     const s = loadS();
-    const key = `sw_ch_${activeMob.id}`;
+    const key = `sw_ch_${tab.mob.id}`;
     s[key] = (s[key] || []).filter(t => t !== ms);
     saveS(s);
-    renderTimeline(getActivePanel(), activeMob, activeTab());
+    renderTimeline(panel, tab.mob, tab);
   }
   entry.remove();
 }
@@ -4909,21 +4939,38 @@ function tlToggleCluster(e, el) {
   }
 }
 
+// 저장된 내용으로 획득 기록을 다시 그림 — 완료 줄과 보던 스크롤 위치는 유지
+function refreshLog(panel, mob) {
+  const list = panel?.querySelector('.sw-log-list');
+  if (!list) return;
+  const done = [...list.querySelectorAll('.complete')], top = list.scrollTop;
+  list.innerHTML = '';
+  restoreLogEntries(panel, mob);
+  list.append(...done);
+  if (list._autoFollow === false) list.scrollTop = top;
+  else _swLogAutoScroll(list);
+}
+const LOG_GROUP_MS = 3000; // 이 시간 안에 이어서 먹은 같은 아이템은 획득 기록에서 한 줄로
 function restoreLogEntries(panel, mob) {
   const s = loadS();
   const mobStore = s[`mob_${mob.id}`] || {};
   const tlBase   = s[`tl_base_${mob.id}`] || null;
-  let itemEntries;
-  const drops = mob.drops.filter(d => mobStore[d.id]?.firstTime != null && !(tlBase?.hidden && tlBase.id === d.id));
-  if (tlShowAll()) {
-    itemEntries = [];
-    drops.forEach(d => {
-      const times = mobStore[d.id].times?.length ? mobStore[d.id].times : [mobStore[d.id].firstTime];
-      times.forEach(ms => itemEntries.push({ ms, isCh: false, id: d.id, name: d.name }));
+  const hideBase = _baseHidden(tlBase);
+  const drops = mob.drops.filter(d => mobStore[d.id]?.firstTime != null && !(hideBase && tlBase.id === d.id));
+  // 한 번에 올렸거나 3초 안에 이어서 누른 것은 한 줄로 묶어 x개수로 표시 (저장된 시각은 그대로).
+  // "최초만"에서는 처음 먹은 줄 + 묶인 줄만 남긴다
+  const itemEntries = drops.flatMap(d => {
+    const { firstTime, times } = mobStore[d.id], groups = [];
+    const list = (times || []).filter(ms => ms != null);
+    if (!list.includes(firstTime)) list.push(firstTime);
+    list.sort((a, b) => a - b).forEach(ms => {
+      const g = groups[groups.length - 1];
+      if (g && ms - g.end <= LOG_GROUP_MS) { g.end = ms; g.n++; }
+      else groups.push({ ms, end: ms, n: 1 });
     });
-  } else {
-    itemEntries = drops.map(d => ({ ms: mobStore[d.id].firstTime, isCh: false, id: d.id, name: d.name }));
-  }
+    return groups.filter(g => tlShowAll() || g.n > 1 || g.ms === firstTime)
+      .map(g => ({ ...g, isCh: false, id: d.id, name: d.name }));
+  });
   const chEntries = (s[`sw_ch_${mob.id}`] || []).map(ms => ({ ms, isCh: true }));
   const all = [...itemEntries, ...chEntries].sort((a,b) => a.ms - b.ms); // 오름차순: 아래가 최신
   const list = panel.querySelector('.sw-log-list');
@@ -4933,8 +4980,10 @@ function restoreLogEntries(panel, mob) {
       el = _makeLogEntry(`<span class="lt">${fmtTimeLogShort(e.ms)}</span><span class="ln">채널변경</span><button class="ldel" title="삭제" onclick="deleteChannelEntry(this)">✕</button>`, 'sw-log-entry sw-log-channel');
       el.dataset.chMs = e.ms;
     } else {
-      el = _makeLogEntry(`<span class="lt">${fmtTimeLogShort(e.ms)}</span><span class="ln">${escHtml(e.name)}</span><button class="ldel" title="삭제" onclick="deleteLogEntry(this)">✕</button>`, 'sw-log-entry');
+      el = _makeLogEntry(`<span class="lt">${fmtTimeLogShort(e.ms)}</span><span class="ln">${escHtml(e.name)}${e.n > 1 ? ` <b>x${e.n}</b>` : ''}</span><button class="ldel" title="${e.n > 1 ? `${e.n}개 모두 삭제` : '삭제'}" onclick="deleteLogEntry(this)">✕</button>`, 'sw-log-entry');
       el.dataset.dropId = e.id;
+      el.dataset.ms = e.ms;
+      el.dataset.end = e.end;
     }
     list.appendChild(el);
   });
@@ -4974,9 +5023,9 @@ function swChannelMark(e) {
 
 function tlUpdateFill(panel, totalMs) {
   const fill = panel?.querySelector('.tl-axis .ax i');
-  if (fill) fill.style.cssText = _tlFillCss(totalMs, _tlAxisEnd(totalMs));
-  const duo = _duoTabs(), end = _tlAxisEnd(Math.max(0, ...duo.map(t => swElapsed(t))));
-  document.querySelectorAll('#tl-duo .ax i').forEach((el, i) => { if (duo[i]) el.style.cssText = _tlFillCss(swElapsed(duo[i]), end); });
+  if (fill) fill.style.cssText = _tlFillCss(totalMs, _tlAxis(totalMs));
+  const duo = _duoTabs(), ax = _tlAxis(Math.max(0, ...duo.map(t => swElapsed(t))));
+  document.querySelectorAll('#tl-duo .ax i').forEach((el, i) => { if (duo[i]) el.style.cssText = _tlFillCss(swElapsed(duo[i]), ax); });
 }
 
 function fmtTime(ms) {
@@ -5438,6 +5487,7 @@ function buildTabPanel(tab) {
         <div class="card-head">
           <h3>타임라인</h3><span class="hint">세로선은 채널변경</span>
           <div class="end">
+            <div class="seg tl-range"></div>
             <button class="tl-toggle-btn" onclick="tlToggleShowAll()" title="아이템마다 처음 먹은 것만 / 먹은 것 전부">최초만</button>
             <button class="tl-toggle-btn" onclick="openTlModal(event)" data-plain>크게 보기</button>
           </div>
@@ -5496,7 +5546,7 @@ function buildTabPanel(tab) {
           <section class="sw-log panel">
             <div class="card-head">
               <h3>획득 기록</h3>
-              <div class="end"><button class="tl-toggle-btn" onclick="tlToggleShowAll()" title="아이템마다 처음 먹은 것만 / 먹은 것 전부">최초만</button></div>
+              <div class="end"><button class="tl-toggle-btn" onclick="tlToggleShowAll()" title="아이템마다 처음 먹은 것과 한꺼번에 올린 것만 / 먹은 것 전부">최초만</button></div>
             </div>
             <div class="sw-log-list"></div>
             <button class="sw-log-down" onclick="_swLogGoBottom(this)" title="최신으로">
@@ -6067,6 +6117,8 @@ function setExcluded(set) {
 
 // tl_base_${mobId} = { id, hidden } | null
 // 사냥 횟수 기준 아이템. hidden=true면 타임라인/기록에서도 숨김
+// 이 기준 아이템을 기록·타임라인에서 뺄지 — 아이템별 지정(hidden) 또는 설정에서 전체 숨김
+function _baseHidden(tlBase) { return !!tlBase && (!!tlBase.hidden || !!getSetting('hide_base')); }
 function getTlBase(mobId) { return loadS()[`tl_base_${mobId}`] || null; }
 function setTlBase(mobId, val) {
   const store = loadS();
@@ -6321,15 +6373,15 @@ function applyBulk() {
     const needFirst = state.firstTime == null;   // count===0 이거나 로그 삭제로 firstTime만 null인 경우 복구
     if (needFirst && newCount > 0) state.firstTime = t;
     for (let i = state.count; i < newCount; i++) state.times.push(t);
-    if (needFirst && newCount > 0) addSwLogToPanel(panel, drop.name, state.firstTime, _bpItemId);
   } else if (newCount < state.count) {
     for (let i = state.count; i > newCount; i--) state.times.pop();
-    if (newCount === 0) { state.firstTime = null; state.times = []; removeItemLog(panel, _bpItemId); }
+    if (newCount === 0) { state.firstTime = null; state.times = []; }
   }
   state.count = newCount;
   store[key][_bpItemId] = state;
   touchMob(store, mob.id);
   saveS(store);
+  refreshLog(panel, mob);
   updateCardUI(_bpItemId, state, drop, panel, mob);
   if (getSetting('stamp_fx_card') && _bpItemId === MONSTER_CARD_ID && _oldCount < 5 && newCount >= 5) _cardBurst(panel, _bpItemId);
   updateProgressInPanel(panel, mob);
@@ -6381,9 +6433,7 @@ function incrementItem(itemId, e) {
   } else if (isFirst && getSetting('stamp_fx')) {
     _cardBurst(panel, itemId);
   }
-  const _tlBase = getTlBase(mob.id);
-  const _isHiddenBase = _tlBase?.id === itemId && _tlBase.hidden;
-  if (!_isHiddenBase && (isFirst || tlShowAll())) addSwLogToPanel(panel, drop.name, t, itemId);
+  refreshLog(panel, mob);
   updateProgressInPanel(panel, mob);
   updateHuntEstimateInPanel(panel, mob);
   renderSaves();
@@ -6406,15 +6456,12 @@ function decrementItem(e, itemId) {
   if (state.times) state.times.pop();
   if (state.count === 0) {
     state.firstTime = null; state.times = [];
-    removeItemLog(panel, itemId);
-  } else if (tlShowAll()) {
-    const entries = [...(panel?.querySelectorAll(`.sw-log-entry[data-drop-id="${itemId}"]`) || [])];
-    if (entries.length > 0) entries[0].remove();
   }
   store[key][itemId] = state;
   touchMob(store, mob.id);
   saveS(store);
 
+  refreshLog(panel, mob);
   updateCardUI(itemId, state, drop, panel, mob);
   updateProgressInPanel(panel, mob);
   updateHuntEstimateInPanel(panel, mob);
@@ -6467,11 +6514,6 @@ function updateCardUI(itemId, state, drop, panel, mob) {
 // ══════════════════════════════════════════
 // 14. 스톱워치 로그
 // ══════════════════════════════════════════
-function removeItemLog(panel, itemId) {
-  if (!panel) return;
-  panel.querySelectorAll(`.sw-log-entry[data-drop-id="${itemId}"]`).forEach(el => el.remove());
-}
-
 function _makeLogEntry(html, cls) {
   const entry = document.createElement('div');
   entry.className = cls;
@@ -6503,39 +6545,29 @@ function _initSwLogScroll(panel) {
     btn.classList.toggle('visible', !atBottom);
   });
 }
-function addSwLogToPanel(panel, name, ms, dropId) {
-  if (!panel) return;
-  const list = panel.querySelector('.sw-log-list');
-  const html = `<span class="lt">${fmtTimeLogShort(ms)}</span><span class="ln">${escHtml(name)}</span><button class="ldel" title="삭제" onclick="deleteLogEntry(this)">✕</button>`;
-  const entry = _makeLogEntry(html, 'sw-log-entry fade-in');
-  if (dropId != null) entry.dataset.dropId = dropId;
-  list.appendChild(entry);
-  _swLogAutoScroll(list);
-}
+// 획득 기록 삭제 = 그 줄에 묶인 것을 모두 지우고 수집수도 그만큼 뺌 (상태 일관성 유지)
 function deleteLogEntry(btn) {
   const entry = btn.closest('.sw-log-entry');
-  const dropId = entry.dataset.dropId ? Number(entry.dataset.dropId) : null;
-  if (dropId != null && activeMob) {
-    const s = loadS();
-    const key = `mob_${activeMob.id}`;
-    const st = s[key]?.[dropId];
-    if (st) {
-      // 획득 기록 삭제 = 실제 수집수 1 감소 (상태 일관성 유지)
-      st.count = Math.max(0, (st.count || 0) - 1);
-      if (Array.isArray(st.times) && st.times.length) st.times.pop();
-      if (st.count === 0) { st.firstTime = null; st.times = []; }
-      else st.firstTime = (Array.isArray(st.times) && st.times.length) ? st.times[0] : st.firstTime;
-      saveS(s);
-      const panel = getActivePanel();
-      const drop  = activeMob.drops.find(d => d.id === dropId);
-      if (drop) updateCardUI(dropId, st, drop, panel, activeMob);
-      updateProgressInPanel(panel, activeMob);
-      updateHuntEstimateInPanel(panel, activeMob);
-      renderSaves();
-      renderTimeline(panel, activeMob, activeTab());
-    }
-  }
-  entry.remove();
+  const dropId = Number(entry.dataset.dropId), from = Number(entry.dataset.ms), to = Number(entry.dataset.end);
+  const { tab, panel } = _tabFromEvent({ target: btn });
+  const mob = tab?.mob, s = loadS();
+  const st = mob && s[`mob_${mob.id}`]?.[dropId];
+  if (!st) { entry.remove(); return; }
+  const times = Array.isArray(st.times) ? st.times : [];
+  const rest = times.filter(t => t < from || t > to), n = times.length - rest.length;
+  st.count = Math.max(0, (st.count || 0) - (n || 1));
+  st.times = n ? rest : times.slice(0, -1);
+  if (st.count === 0) { st.firstTime = null; st.times = []; }
+  else if (st.times.length) st.firstTime = st.times[0];
+  else if (n) st.firstTime = null; // 시간 기록이 없는 개수만 남음
+  saveS(s);
+  refreshLog(panel, mob);
+  const drop = mob.drops.find(d => d.id === dropId);
+  if (drop) updateCardUI(dropId, st, drop, panel, mob);
+  updateProgressInPanel(panel, mob);
+  updateHuntEstimateInPanel(panel, mob);
+  renderSaves();
+  renderTimeline(panel, mob, tab);
 }
 
 // ══════════════════════════════════════════
@@ -8649,7 +8681,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <button id="theme-toggle" onclick="toggleTheme()" title="테마 바꾸기" aria-label="테마 바꾸기">☀️</button>
     </div>
   </aside>
-  <div id="ver-label">똘레로_2.014.0</div>
+  <div id="ver-label">똘레로_2.015.0</div>
   <main class="mbook-pages is-hunt">
     <h1 class="app-title" id="app-title"></h1>
     <div class="mbook-page mbook-left">
@@ -8722,7 +8754,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <section id="tl-duo" class="tl-section panel" style="display:none">
             <div class="card-head">
               <h3>타임라인</h3><span class="hint">세로선은 채널변경 · 몬스터를 누르면 크게 보기</span>
-              <div class="end"><button class="tl-toggle-btn" onclick="tlToggleShowAll()" title="아이템마다 처음 먹은 것만 / 먹은 것 전부">최초만</button></div>
+              <div class="end"><div class="seg tl-range"></div><button class="tl-toggle-btn" onclick="tlToggleShowAll()" title="아이템마다 처음 먹은 것만 / 먹은 것 전부">최초만</button></div>
             </div>
             <div class="tl-rows"></div>
           </section>
@@ -9259,6 +9291,7 @@ function toggleTheme() {
 const SETTINGS = [
   { key: 'show_card',        label: '아이템 목록에 몬스터 카드 표시', def: true,  group: 'general' },
   { key: 'card_in_timeline', label: '몬스터 카드를 타임라인에 표시', def: true,  group: 'general' },
+  { key: 'hide_base',        label: '기준 아이템을 획득 기록·타임라인에서 숨기기 (개수와 마릿수 계산은 그대로)', def: false, group: 'general' },
   { key: 'stamp_fx_card',    label: '몬스터 카드 5장 완성 시 도장 이팩트', def: true, group: 'general' },
   { key: 'stamp_fx',         label: '아이템 처음 획득 시 도장 이팩트', def: true, group: 'general' },
   { key: 'show_hunt_log',      label: '획득 기록 표시', def: true, group: 'general' },
@@ -9316,6 +9349,9 @@ function onSettingChange(key, val) {
   } else if (key === 'show_card') {
     // 모든 탭 아이템 그리드 재렌더 (카드 표시/숨김 반영)
     tabs.forEach(t => { if (t.mob) { const p = getPanelOf(t.idx); if (p) renderItemGridInPanel(p, t.mob); } });
+  } else if (key === 'hide_base') {
+    tabs.forEach(t => { const p = t.mob && getPanelOf(t.idx); if (p) { renderTimeline(p, t.mob, t); refreshLog(p, t.mob); } });
+    if (_pipWin && !_pipWin.closed) _overlayTick();
   } else if (key === 'card_in_timeline') {
     // 모든 탭 타임라인 재렌더
     tabs.forEach(t => { if (t.mob) { const p = getPanelOf(t.idx); if (p) renderTimeline(p, t.mob, t); } });
@@ -9365,7 +9401,7 @@ function _updateTlModalToggle() {
   const btn = document.getElementById('tl-modal-toggle');
   if (!btn) return;
   btn.className = 'tl-toggle-btn' + (tlShowAll() ? ' on' : '');
-  btn.textContent = tlShowAll() ? '전체' : '최초만';
+  btn.textContent = tlShowAll() ? '전부' : '최초만';
 }
 
 // 크게 보기 — 한 줄 길이는 아이템이 겹치지 않는 가장 긴 시간으로 자동 결정
@@ -9410,6 +9446,20 @@ function _renderTlModalRows(mob, tab) {
 // 패치노트
 // ══════════════════════════════════════════
 const PATCH_NOTES = [
+  {
+    ver: '2.015.0', date: '26.12.24',
+    feat: [
+      '타임라인 구간 선택 추가 — 전체 / 최근 1시간 / 최근 10시간',
+      '획득 기록 — 한 번에 여러 개 올리거나 3초 안에 이어서 누른 같은 아이템은 "아이템 x개수" 한 줄로 표시 (✕를 누르면 그 줄에 묶인 개수만큼 모두 삭제)',
+      '기준 아이템을 획득 기록과 타임라인에서 숨기는 설정 추가 (설정 → 일반, 직접 지정한 기준 아이템에 적용)',
+      '타임라인·획득 기록의 "최초만 / 전체" 버튼 이름을 "최초만 / 전부"로 변경',
+    ],
+    fix: [
+      '나란히 보기에서 두 번째 몬스터의 획득 기록·채널변경을 ✕로 지울 때 첫 번째 몬스터에 적용되던 문제 수정',
+      '획득 기록을 ✕로 지우면 그 시간이 아니라 마지막에 먹은 시간이 지워지던 문제 수정',
+      '이미 먹은 아이템의 개수를 한 번에 올리면 획득 기록에 바로 표시되지 않던 문제 수정',
+    ],
+  },
   {
     ver: '2.014.0', date: '26.12.23',
     feat: [
